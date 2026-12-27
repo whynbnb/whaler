@@ -2961,6 +2961,113 @@ impl Whaler {
     // Running containers / pull
     // ─────────────────────────────────────────────────────────────────────────
 
+    pub(crate) fn clone_focus_container(&mut self, cx: &mut Context<Self>) {
+        let Some(detail) = self.focus.as_ref().and_then(|f| f.detail.clone()) else {
+            self.toast(
+                ToastKind::Info,
+                t("容器详情尚未加载"),
+                t("请稍候片刻，等待 inspect 数据完成后再克隆"),
+                cx,
+            );
+            return;
+        };
+        let mut ports = vec![];
+        for p in &detail.ports {
+            if p.host_port == 0 {
+                continue;
+            }
+            let mut s = String::new();
+            if !p.host_ip.is_empty() && p.host_ip != "0.0.0.0" && p.host_ip != "::" {
+                if p.host_ip.contains(':') {
+                    s.push_str(&format!("[{}]:", p.host_ip));
+                } else {
+                    s.push_str(&format!("{}:", p.host_ip));
+                }
+            }
+            s.push_str(&format!("{}:{}", p.host_port, p.container_port));
+            if !p.protocol.is_empty() && p.protocol != "tcp" {
+                s.push_str(&format!("/{}", p.protocol));
+            }
+            ports.push(s);
+        }
+        let env: Vec<String> = detail
+            .env
+            .iter()
+            .map(|(k, v)| format!("{}={}", k, v))
+            .collect();
+        let volumes: Vec<String> = detail
+            .mounts
+            .iter()
+            .filter_map(|m| {
+                let src = if m.kind.eq_ignore_ascii_case("volume") {
+                    if m.name.is_empty() {
+                        return None;
+                    }
+                    m.name.clone()
+                } else if m.kind.eq_ignore_ascii_case("bind") {
+                    if m.source.is_empty() {
+                        return None;
+                    }
+                    m.source.clone()
+                } else {
+                    return None;
+                };
+                let mut s = format!("{}:{}", src, m.destination);
+                if !m.rw {
+                    s.push_str(":ro");
+                }
+                Some(s)
+            })
+            .collect();
+        let (command, entrypoint) = (detail.command.trim(), detail.entrypoint.trim());
+        let full_command = if entrypoint.is_empty() {
+            command.to_string()
+        } else if command.is_empty() || command == entrypoint {
+            entrypoint.to_string()
+        } else {
+            format!("{} {}", entrypoint, command)
+        };
+        let restart = if detail.host.restart_policy.trim().is_empty() {
+            "no".to_string()
+        } else {
+            detail.host.restart_policy.clone()
+        };
+        let cpus = if detail.host.nano_cpus > 0 {
+            let value = detail.host.nano_cpus as f64 / 1_000_000_000.0;
+            let text = format!("{:.3}", value);
+            text.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            String::new()
+        };
+        let spec = RunSpec {
+            image: detail.image.clone(),
+            name: format!("{}-copy", detail.name),
+            ports,
+            env,
+            volumes,
+            command: full_command,
+            restart,
+            network: detail
+                .networks
+                .first()
+                .map(|n| n.name.clone())
+                .unwrap_or_default(),
+            working_dir: detail.working_dir.clone(),
+            memory: if detail.host.memory > 0 {
+                detail.host.memory.to_string()
+            } else {
+                String::new()
+            },
+            cpus,
+            privileged: detail.host.privileged,
+            auto_remove: detail.host.auto_remove,
+            publish_all: detail.host.publish_all,
+            start: true,
+            pod: String::new(),
+        };
+        self.open_run_modal(Some(spec), cx);
+    }
+
     pub(crate) fn start_run(&mut self, spec: RunSpec, cx: &mut Context<Self>) {
         let Some(profile) = self.profile() else {
             self.toast(

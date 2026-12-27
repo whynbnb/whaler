@@ -510,6 +510,7 @@ static EN: &[(&str, &str)] = &[
     ),
     ("先拉取或构建一个镜像", "Pull or build an image first"),
     ("先运行一次更新检查", "Run an update check first"),
+    ("克隆", "Clone"),
     ("全局参数", "Global arguments"),
     ("全部", "All"),
     ("全部停止", "Stop all"),
@@ -925,6 +926,7 @@ static EN: &[(&str, &str)] = &[
         "Container networks, subnets, and gateways",
     ),
     ("容器详情", "Container details"),
+    ("容器详情尚未加载", "Container details are not loaded yet"),
     ("容器资源趋势", "Container resource trend"),
     (
         "容器进程默认以 root（UID 0）身份运行，逃逸后可直接获得宿主机 root 权限。",
@@ -2104,6 +2106,10 @@ static EN: &[(&str, &str)] = &[
     (
         "请确认是否继续执行该操作",
         "Please confirm whether to continue",
+    ),
+    (
+        "请稍候片刻，等待 inspect 数据完成后再克隆",
+        "Wait a moment for inspect data to finish loading before cloning",
     ),
     ("请至少修改一项", "Change at least one setting"),
     (

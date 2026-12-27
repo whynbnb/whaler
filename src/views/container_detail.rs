@@ -205,6 +205,7 @@ impl Whaler {
         let name_restart = name.clone();
         let id_rename = cid.clone();
         let name_rename = name.clone();
+        let _ = &id_rename;
         let id_copy = cid.clone();
         let id_del = cid.clone();
         let name_del = name.clone();
@@ -350,6 +351,10 @@ impl Whaler {
                 btn_secondary("detail-open-terminal", Some("square-terminal"), t("终端")).on_click(
                     cx.listener(|this, _, _, cx| this.switch_focus_tab(ContainerTab::Terminal, cx)),
                 ),
+            )
+            .child(
+                btn_ghost("detail-clone", Some("layers"), t("克隆"))
+                    .on_click(cx.listener(|this, _, _, cx| this.clone_focus_container(cx))),
             )
             .child(
                 btn_ghost("detail-rename", Some("file-text"), t("重命名")).on_click(cx.listener(
