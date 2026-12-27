@@ -1,0 +1,169 @@
+[English](README.md) | **简体中文**
+
+# Whaler · Container Cockpit
+
+> 使用 **Rust** 与 **[GPUI](https://gpui.rs)** 构建的跨平台 **Docker / Podman 双引擎**桌面容器驾驶舱。
+> 在一个专注的工作区里同时管理本地与远程引擎：容器、镜像、数据卷、网络、Compose 应用栈、Podman Pod、实时日志、内置命令终端、安全巡检、镜像更新雷达与资源清理中心。
+
+![Whaler 工作台](docs/screenshots/dashboard.png)
+
+> **语言说明：** 本 README 与全部详细文档均提供英文与简体中文版本；**软件界面目前仅为简体中文**，应用内多语言（i18n）暂不纳入本阶段计划（见[路线图](docs/zh-CN/roadmap.md)）。
+
+## 为什么选择 Whaler
+
+- **双引擎，一个驾驶舱。** Docker 与 Podman 在输出格式、资源模型、Pod 支持和网络细节上存在差异。Whaler 将它们归一化到同一套界面，并支持在侧边栏随时切换引擎或远程连接。
+- **不止于增删改查。** Whaler 内置成体系的运维工具：Compose 应用栈视图、带回收估算的清理中心、带评分与加固建议的静态安全巡检、通过 Registry v2 manifest 摘要比较的镜像更新雷达，以及键盘优先的命令面板。
+- **本地优先、过程透明。** 所有引擎操作都通过官方 `docker` / `podman` CLI 执行，运行容器时实时生成等价命令预览。没有额外守护进程、没有遥测；除公共镜像仓库的摘要查询外，数据不会离开本机。
+- **为日常使用而设计。** GPU 渲染的 GPUI 界面、实时资源曲线、跟随模式日志、事件时间线、可保存的启动模板、活动历史与 Toast 提示，全部整合在低眩光深色主题中。
+
+## 功能概览
+
+### 引擎与连接
+- 自动识别本地 Docker 与 Podman 配置，支持自定义连接（自定义二进制路径、Docker Context、远程 Podman / SSH 参数）。
+- 一键切换引擎，按引擎隔离状态、自动重连、离线诊断，并重建实时事件流。
+
+### 工作台
+- 引擎摘要、运行 / 已停止容器指标、镜像与数据卷占用、网络数量。
+- Canvas 自绘 CPU 与内存历史曲线、最近事件、活跃容器列表与一键启动模板。
+
+### 容器
+- 搜索、状态筛选、多选批量启动 / 停止 / 重启 / 删除，展示实时 CPU / 内存、端口映射与 Compose 项目徽章。
+- **容器详情**提供四个标签页：概览（统计、端口、挂载、网络、环境变量及敏感值脱敏、标签）、**日志**（tail 500、实时跟随模式、复制）、**终端**（非交互式 `/bin/sh -c` 控制台、快捷命令、可复制的交互式 `exec` 命令）、**配置**（完整 Inspect JSON）。
+- 生命周期操作、重命名、复制 ID，以及破坏性操作的二次确认。
+
+### 运行容器与启动模板
+- 完整的运行表单：镜像、名称、端口、环境变量、数据卷、启动命令、网络、工作目录、内存 / CPU 限制、重启策略、特权模式、退出后自动删除、发布全部暴露端口，并提供可复制的实时 CLI 预览。
+- 内置模板（Nginx、PostgreSQL 16、Redis 7、Uptime Kuma），并可在运行容器时勾选“保存为启动模板”，在工作台与设置中管理自定义模板。
+
+### 镜像与更新雷达
+- 镜像列表支持搜索、悬空镜像 / 可更新筛选，展示摘要、体积与使用数量，支持运行、Inspect 抽屉、打标签与删除。
+- **镜像更新雷达**：针对 Docker Hub、GHCR、Quay 及其他标准 Registry，将本地仓库摘要与远程 Registry v2 manifest 摘要并发比较；支持单镜像重试、单镜像拉取更新与批量“拉取全部更新”。
+
+### 应用栈、Pods、数据卷与网络
+- **应用栈：** 按 Docker / Podman Compose 项目标签自动聚合，支持项目级启动 / 停止 / 重启与服务级行展示。
+- **Pods（仅 Podman）：** 列出、创建、启停、重启、删除 Podman Pod；Docker 配置下展示说明并可直接切换到 Podman。
+- **数据卷与网络：** 卡片网格、新建对话框、Inspect 抽屉、复制快捷操作与受保护的删除（内置网络不可删除）。
+
+### 资源清理中心
+- 磁盘占用拆分（镜像、容器、数据卷、构建缓存）与可回收空间估算。
+- 可勾选清理项：已停止容器、悬空镜像、未使用镜像（谨慎）、未使用数据卷（谨慎）、未使用网络、构建缓存。估算随勾选实时更新，清理必须经过二次确认。
+
+### 安全巡检
+- 对每个容器进行离线静态分析，生成 **0–100 评分**、A–E 等级与风险排行。
+- 检测特权模式、host 命名空间、挂载运行时套接字、敏感宿主机路径挂载、高危 Capabilities、root 用户运行、环境变量明文凭据（绝不展示明文值）、缺少资源限制、未固定标签、全网卡端口暴露与可写根文件系统，并给出可执行的加固建议。
+
+### 事件流、命令面板与活动日志
+- 实时监听 `docker events` / `podman events`，预填最近 2 小时历史事件，支持暂停 / 恢复、重新加载、类型筛选与点击跳转容器。
+- 命令面板（`Ctrl/⌘ + K`）支持键盘选择，全局刷新（`Ctrl/⌘ + R`），Toast 提示与内存态活动日志。
+
+## 界面预览
+
+| 容器列表 | 容器详情 |
+| --- | --- |
+| ![容器](docs/screenshots/containers.png) | ![容器详情](docs/screenshots/container-detail.png) |
+
+| 安全巡检 | 镜像更新雷达 |
+| --- | --- |
+| ![安全巡检](docs/screenshots/security.png) | ![更新雷达](docs/screenshots/updates.png) |
+
+| 资源清理 | 命令面板 |
+| --- | --- |
+| ![清理中心](docs/screenshots/cleanup.png) | ![命令面板](docs/screenshots/command-palette.png) |
+
+## 快速开始
+
+### 环境要求
+- 较新的 Rust 工具链（edition 2024；开发与验证环境为 `rustc 1.103.0-nightly`）。
+- Linux 需要 GPUI 所需的桌面依赖（X11 或 Wayland、Vulkan / EGL 驱动、`libxcb`、`libxkbcommon`、`fontconfig`、`freetype` 等，详见 [GPUI Get Started](https://gpui.rs/get-started)）。
+- `docker` 和 / 或 `podman` CLI 已安装且在 `PATH` 中，当前用户有权限访问引擎。由于当前界面为中文，建议系统安装支持 CJK 的字体。
+- GPUI 原生支持 macOS 与 Windows，后端代码也按跨平台方式编写；但 **v0.1.0 仅在 Linux（KDE Wayland）上完成实机验证**。
+
+### 构建与运行
+
+```bash
+git clone <repository-url> whaler
+cd whaler
+
+# 运行 release 构建
+cargo run --release
+
+# 或构建 debug 二进制
+cargo build
+./target/debug/whaler
+```
+
+### 首次启动
+1. Whaler 默认从 **Local Docker** 配置开始（或上次使用的连接）。
+2. 引擎可达时，工作台会加载容器、镜像、数据卷、网络、资源统计与磁盘占用；不可达时会显示离线卡片，包含引擎错误信息、重试与连接设置入口。
+3. 点击侧边栏顶部的引擎切换器即可在 Docker 与 Podman 之间切换；选择 **管理引擎连接…** 或 **设置 → 添加连接** 可登记远程引擎。
+4. 按 `Ctrl/⌘ + K` 可从命令面板访问全部页面与常用操作。
+
+## 快捷键
+
+| 快捷键 | 作用 |
+| --- | --- |
+| `Ctrl / ⌘ + K` | 打开 / 关闭命令面板 |
+| `Ctrl / ⌘ + R` | 立即刷新当前引擎 |
+| `Esc` | 关闭弹窗 / 抽屉 / 引擎菜单，或退出容器详情 |
+| `↑` / `↓` | 在命令面板结果中移动 |
+| `Enter` | 提交表单 / 执行命令面板选中项 / 执行终端命令 |
+| `Ctrl / ⌘ + A / C / V / X` | 输入框内全选 / 复制 / 粘贴 / 剪切 |
+
+## 文档
+
+README 只是快速导览，完整、成体系的双语文档位于 [`docs/`](docs/README.md)：
+
+| 文档 | English | 简体中文 |
+| --- | --- | --- |
+| 文档索引 | [docs/en/README.md](docs/en/README.md) | [docs/zh-CN/README.md](docs/zh-CN/README.md) |
+| 用户指南 | [docs/en/user-guide.md](docs/en/user-guide.md) | [docs/zh-CN/user-guide.md](docs/zh-CN/user-guide.md) |
+| 安全巡检与更新雷达 | [docs/en/security-and-updates.md](docs/en/security-and-updates.md) | [docs/zh-CN/security-and-updates.md](docs/zh-CN/security-and-updates.md) |
+| 架构说明 | [docs/en/architecture.md](docs/en/architecture.md) | [docs/zh-CN/architecture.md](docs/zh-CN/architecture.md) |
+| 开发指南 | [docs/en/development.md](docs/en/development.md) | [docs/zh-CN/development.md](docs/zh-CN/development.md) |
+| 路线图与已知边界 | [docs/en/roadmap.md](docs/en/roadmap.md) | [docs/zh-CN/roadmap.md](docs/zh-CN/roadmap.md) |
+
+详细文档重点：
+- [架构说明](docs/zh-CN/architecture.md) —— 进程与状态模型、引擎 CLI 命令矩阵、无凭证 Registry v2 访问流程、异步任务与流式设计、扩展配方。
+- [安全巡检与更新雷达](docs/zh-CN/security-and-updates.md) —— 全部巡检规则、扣分、等级阈值、仓库归一化与失败原因映射、隐私与安全边界。
+- [开发指南](docs/zh-CN/development.md) —— 工具链准备、测试、资源流水线、手动验收清单、跨平台注意事项与故障排查。
+
+## 项目状态
+
+- **版本：** `0.1.0`
+- **已验证平台：** Linux（KDE Wayland，Vulkan / RADV）。macOS 与 Windows 在代码层已支持，但尚未在真实硬件上验证。
+- **软件界面语言：** 本版本仅提供简体中文；文档维护中英双语。应用内 i18n 暂不纳入 `0.1.x`。
+- **引擎支持：** 通过 CLI 支持 Docker 与 Podman；Pod 功能需要 Podman。开发网络无法访问 Docker Hub（更新雷达会显示超时）；GHCR 查询以及 Docker 29.10.2 / Podman 6.2.1 的完整引擎流程已通过实机验证。
+
+已知边界与后续计划（PTY 终端、Compose 文件操作、镜像构建、容器文件浏览、界面多语言等）见[路线图](docs/zh-CN/roadmap.md)。
+
+## 配置文件
+
+Whaler 将引擎连接、当前配置、自动刷新间隔与启动模板保存在单个 JSON 文件中：
+
+| 平台 | 路径 |
+| --- | --- |
+| Linux | `~/.config/whaler/config.json` |
+| macOS | `~/Library/Application Support/whaler/config.json` |
+| Windows | `%APPDATA%\whaler\config.json` |
+
+JSON 无效时会在同目录备份为 `config.invalid.json`，并自动回退默认配置。Whaler 不会上传任何容器数据或凭据。
+
+## 测试
+
+```bash
+# 纯逻辑单元测试（解析器、命令构造、巡检规则、Registry 引用、配置）
+cargo test --lib
+
+# 针对本机真实 Docker / Podman 的集成冒烟测试（会创建并清理临时资源）
+cargo test --test live_engines -- --ignored --nocapture
+```
+
+## 第三方资源与许可
+
+- 应用代码：**Apache-2.0**，见 [LICENSE](LICENSE)。
+- [GPUI](https://github.com/zed-industries/gpui)：Apache-2.0。
+- 图标：[Lucide](https://lucide.dev) —— ISC License。
+- 鲸鱼标志：改编自 [Twemoji](https://github.com/jdecked/twemoji) `1F433` —— CC-BY 4.0。
+- 字体：IBM Plex Sans 与 JetBrains Mono —— SIL Open Font License 1.1。
+
+英文版见 [README.md](README.md)，完整文档见 [`docs/`](docs/README.md)。
