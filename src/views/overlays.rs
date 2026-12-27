@@ -2667,6 +2667,106 @@ impl Whaler {
                         &net.containers,
                         theme::accent(),
                     ))
+                    .child({
+                        let mut rows = div().flex().flex_col().gap(px(4.));
+                        let containers = self.snapshot.containers.clone();
+                        if containers.is_empty() {
+                            rows = rows.child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(theme::faint())
+                                    .child(t("当前没有容器可连接到该网络")),
+                            );
+                        }
+                        let default_net =
+                            matches!(net.name.as_str(), "bridge" | "host" | "none" | "podman");
+                        for (ci, c) in containers.iter().enumerate() {
+                            let connected = net.containers.iter().any(|n| n == &c.name)
+                                || c.networks.iter().any(|n| n == &net.name);
+                            let net_name = net.name.clone();
+                            let container_name = c.name.clone();
+                            let action: AnyElement = if connected {
+                                btn_danger_ghost_sm(
+                                    format!("net-disconnect-{ci}"),
+                                    Some("x"),
+                                    t("断开"),
+                                )
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.disconnect_container_from_network(
+                                        net_name.clone(),
+                                        container_name.clone(),
+                                        cx,
+                                    );
+                                }))
+                                .into_any_element()
+                            } else {
+                                btn_soft_sm(format!("net-connect-{ci}"), Some("plus"), t("连接"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.connect_container_to_network(
+                                            net_name.clone(),
+                                            container_name.clone(),
+                                            cx,
+                                        );
+                                    }))
+                                    .into_any_element()
+                            };
+                            rows = rows.child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .px(px(9.))
+                                    .py(px(6.))
+                                    .rounded(px(9.))
+                                    .bg(theme::surface2().opacity(0.6))
+                                    .child(dot(theme::state_color(&c.state), 6.))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .flex_1()
+                                            .min_w(px(0.))
+                                            .child(
+                                                div()
+                                                    .text_size(px(12.))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(theme::text())
+                                                    .truncate()
+                                                    .child(c.name.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(10.))
+                                                    .font_family(theme::FONT_MONO)
+                                                    .text_color(theme::faint())
+                                                    .truncate()
+                                                    .child(c.image.clone()),
+                                            ),
+                                    )
+                                    .child(action),
+                            );
+                        }
+                        card_pad()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap(px(8.))
+                                    .child(section_label(t("连接容器")))
+                                    .when(default_net, |d| {
+                                        d.child(pill(
+                                            t("内置网络"),
+                                            theme::faint(),
+                                            theme::surface2(),
+                                        ))
+                                    }),
+                            )
+                            .child(rows)
+                    })
                     .child(pairs_card(t("标签"), &net.labels))
                     .child(
                         div()

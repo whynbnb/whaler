@@ -1932,6 +1932,42 @@ pub fn create_network(
     Ok(tf!("已创建网络 {}", out.trim()))
 }
 
+/// Attach a running container to a network, optionally with a network alias.
+pub fn network_connect(
+    profile: &Profile,
+    network: &str,
+    container: &str,
+    alias: &str,
+) -> Result<String, String> {
+    let mut args = vec![s("network"), s("connect")];
+    let alias = alias.trim();
+    if !alias.is_empty() {
+        args.push(s("--alias"));
+        args.push(arg(alias));
+    }
+    args.push(arg(network.trim()));
+    args.push(arg(container.trim()));
+    run_owned(profile, args)?;
+    Ok(tf!("已将容器 {} 连接到网络 {}", container, network))
+}
+
+pub fn network_disconnect(
+    profile: &Profile,
+    network: &str,
+    container: &str,
+) -> Result<String, String> {
+    run_owned(
+        profile,
+        vec![
+            s("network"),
+            s("disconnect"),
+            arg(network.trim()),
+            arg(container.trim()),
+        ],
+    )?;
+    Ok(tf!("已从网络 {} 断开容器 {}", network, container))
+}
+
 pub fn remove_network(profile: &Profile, name: &str) -> Result<String, String> {
     let out = run_owned(profile, vec![s("network"), s("rm"), arg(name)])?;
     Ok(if out.trim().is_empty() {

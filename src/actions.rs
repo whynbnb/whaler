@@ -214,6 +214,35 @@ impl Whaler {
             self.mem_history.pop_front();
         }
 
+        // Keep open drawers in sync with refreshed snapshot data.
+        let updated_drawer = match &self.drawer {
+            Some(Drawer::Network(n)) => self
+                .snapshot
+                .networks
+                .iter()
+                .find(|x| x.name == n.name)
+                .cloned()
+                .map(Drawer::Network),
+            Some(Drawer::Volume(v)) => self
+                .snapshot
+                .volumes
+                .iter()
+                .find(|x| x.name == v.name)
+                .cloned()
+                .map(Drawer::Volume),
+            Some(Drawer::Pod(p)) => self
+                .snapshot
+                .pods
+                .iter()
+                .find(|x| x.id == p.id || x.name == p.name)
+                .cloned()
+                .map(Drawer::Pod),
+            _ => None,
+        };
+        if let Some(drawer) = updated_drawer {
+            self.drawer = Some(drawer);
+        }
+
         if self.snapshot.info.connected && self.focus.is_some() {
             let focus_id = self
                 .focus
@@ -938,6 +967,30 @@ impl Whaler {
         cx: &mut Context<Self>,
     ) {
         self.open_stack_deploy_modal(Some(template.id), template.compose, None, false, cx);
+    }
+
+    pub(crate) fn connect_container_to_network(
+        &mut self,
+        network: String,
+        container: String,
+        cx: &mut Context<Self>,
+    ) {
+        let title = tf!("连接容器 {} 到网络 {}", container, network);
+        self.run_task(title, cx, move |p| {
+            engine::network_connect(p, &network, &container, "")
+        });
+    }
+
+    pub(crate) fn disconnect_container_from_network(
+        &mut self,
+        network: String,
+        container: String,
+        cx: &mut Context<Self>,
+    ) {
+        let title = tf!("从网络 {} 断开容器 {}", network, container);
+        self.run_task(title, cx, move |p| {
+            engine::network_disconnect(p, &network, &container)
+        });
     }
 
     pub(crate) fn ask_compose_down(

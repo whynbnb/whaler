@@ -301,6 +301,10 @@ static EN: &[(&str, &str)] = &[
         "从当前引擎的登录存储中移除该仓库的凭据。",
         "Remove this registry's credentials from the current engine's login store.",
     ),
+    (
+        "从网络 {} 断开容器 {}",
+        "Disconnect container {} from network {}",
+    ),
     ("从远程仓库下载镜像", "Download an image from a registry"),
     (
         "从远程仓库下载镜像到当前引擎",
@@ -478,6 +482,7 @@ static EN: &[(&str, &str)] = &[
     ("内存限制", "Memory limit"),
     ("内核", "Kernel"),
     ("内置", "Built-in"),
+    ("内置网络", "Built-in network"),
     ("内部网络", "Internal"),
     (
         "内部网络（禁止访问外部网络）",
@@ -885,6 +890,10 @@ static EN: &[(&str, &str)] = &[
     ("工作目录", "Working dir"),
     ("工具", "Tools"),
     ("已从 {} 加载镜像", "Loaded image from {}"),
+    (
+        "已从网络 {} 断开容器 {}",
+        "Disconnected container {} from network {}",
+    ),
     ("已保存启动模板", "Launch template saved"),
     ("已停止", "Stopped"),
     ("已停止容器", "Stopped containers"),
@@ -902,6 +911,10 @@ static EN: &[(&str, &str)] = &[
     ("已复制命令", "Command copied"),
     ("已对 {} 个容器执行「{}」", "Containers processed: {} · {}"),
     ("已导出 {} 个镜像到 {}", "Exported {} images to {}"),
+    (
+        "已将容器 {} 连接到网络 {}",
+        "Connected container {} to network {}",
+    ),
     ("已强制终止", "Killed"),
     ("已恢复", "Resumed"),
     ("已扫描容器", "Scanned containers"),
@@ -1025,6 +1038,10 @@ static EN: &[(&str, &str)] = &[
         "All containers are currently stopped",
     ),
     ("当前没有容器可供巡检", "No containers available to audit"),
+    (
+        "当前没有容器可连接到该网络",
+        "No containers available to connect to this network",
+    ),
     (
         "当前没有容器连接到此网络",
         "No containers are connected to this network",
@@ -1207,6 +1224,7 @@ static EN: &[(&str, &str)] = &[
         "文档数据库，默认用户名/密码 whaler，映射 27017 → 27017",
         "Document database, default user/password whaler, maps 27017 → 27017",
     ),
+    ("断开", "Disconnect"),
     ("新建数据卷", "New volume"),
     ("新建模板", "New template"),
     ("新建网络", "New network"),
@@ -1920,7 +1938,13 @@ static EN: &[(&str, &str)] = &[
     ("远程仓库返回 HTTP {}", "Registry returned HTTP {}"),
     ("远程仓库返回了空令牌", "Registry returned an empty token"),
     ("远程摘要", "Remote digest"),
+    ("连接", "Connect"),
     ("连接名称", "Connection name"),
+    ("连接容器", "Connect containers"),
+    (
+        "连接容器 {} 到网络 {}",
+        "Connect container {} to network {}",
+    ),
     (
         "连接本地或远程 Docker / Podman",
         "Connect to a local or remote Docker / Podman engine",
