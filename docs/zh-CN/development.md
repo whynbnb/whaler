@@ -232,7 +232,7 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 - `assets/fonts/` 包含 IBM Plex Sans Regular/SemiBold/Italic 与 JetBrains Mono Regular/Bold。
 - `assets.rs` 通过 `include_bytes!` 内嵌，并在 `load_fonts(cx)` 中调用 `cx.text_system().add_fonts(...)` 注册；失败时打印警告，应用继续使用回退字体。
 - 样式中使用的字体族名：`IBM Plex Sans` 与 `JetBrains Mono`（`theme::FONT_SANS`、`theme::FONT_MONO`）。
-- 中文依赖操作系统的回退字体。若需在完全没有 CJK 字体的系统上显示，内嵌 CJK 字体会增加数 MB 体积，请权衡。
+- 中文使用操作系统字体，但 `theme::sans_font()` 固定了一条无衬线 `FontFallbacks` 回退链（`theme::CJK_SANS_FALLBACKS`：Noto Sans CJK、思源黑体、文泉驿微米黑、PingFang SC、Microsoft YaHei 等），避免中文回退到衬线字体。`app.rs` 根视图调用 `.font(theme::sans_font())`，子元素的 `.font_family(...)` 覆盖会继承该回退链。若需在完全没有 CJK 字体的系统上显示，内嵌 CJK 字体会增加数 MB 体积，请权衡。
 
 ## 8. 代码约定与模式
 
@@ -291,7 +291,7 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 - **英文模式下仍显示中文：** 源字面量未用 `t()`/`tf!()` 包装，或 `src/i18n_en.rs` 缺少该条目（查找失败会回退中文）。补充翻译表并重新构建。
 - **跟随系统选到了错误主题/语言：** 主题读取 `window.appearance()`（Linux 通过 XDG 桌面门户 / X11；macOS 为 NSAppearance）；语言在启动和选择跟随系统时通过 `sys_locale::get_locale()` 读取。可显式选择深色/浅色或简体中文/English，或检查系统 locale。
 - **Linux 上无法打开窗口：** 确认进程环境中设置了 `WAYLAND_DISPLAY` 或 `DISPLAY`，并具备可用 GPU 驱动。使用 `RUST_LOG=info` 查看 GPUI 的合成器/GPU 日志。仅 X11 的会话需确保 `Cargo.toml` 启用了 `x11` feature（当前通过 `gpui_platform` 默认启用）；Wayland 同理。
-- **中文显示为方块或风格不一致：** 安装 CJK 系统字体；内置字体只覆盖拉丁文字。
+- **中文显示为方块、衬线体或风格不一致：** 安装无衬线 CJK 系统字体（例如 Noto Sans CJK SC）。内置字体只覆盖拉丁文字；`theme::CJK_SANS_FALLBACKS` 列出了在 cosmic-text 默认回退之前尝试的无衬线 CJK 字体。
 - **新增/修改后图标不可见：** 检查名称拼写、SVG 是否位于 `assets/icons`，以及 `Svg` 上是否设置了 `.text_color(...)`；重新构建使 `build.rs` 收录。
 - **弹窗打开后键盘输入无效：** 确认首个输入框通过打开辅助函数获得 `pending_focus`（`focus_input`），且输入框带有 `track_focus`（TextInput 已自带）。并在 `WhalerInput` 键位上下文中测试 Enter/Esc。
 - **点击子控件时父行也被触发：** 在子监听器中调用 `cx.stop_propagation()`。
@@ -320,7 +320,7 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 | 引擎二进制 | 期望 `docker` / `podman` 位于 PATH | 可能在 `/usr/local/bin`、`/opt/homebrew/bin` 或 Docker Desktop 路径；需显式设置自定义二进制 | 可能是 `docker.exe`/`podman.exe` 或完整路径；已隐藏控制台窗口 |
 | 配置位置 | `~/.config/whaler/config.json`（通过 `dirs`） | `~/Library/Application Support/whaler/config.json` | `%APPDATA%\whaler\config.json` |
 | 系统主题/语言 | `window.appearance()`（Wayland 经 XDG portal，X11 回退）与 `sys-locale`（`LANG` 等） | `NSAppearance` + macOS locale（`sys-locale`）；跟随系统未实机验证 | GPUI 窗口外观 + Windows locale（`sys-locale`）；未实机验证 |
-| 字体 | 需要系统 CJK 回退字体 | 系统 CJK 回退字体（PingFang 等）；未验证 | 系统 CJK 回退字体（微软雅黑等）；未验证 |
+| 字体 | 显式无衬线 CJK 回退链（Noto Sans CJK 等），仍需系统字体 | 回退链包含 PingFang SC / Hiragino Sans GB；未验证 | 回退链包含 Microsoft YaHei UI / 微软雅黑；未验证 |
 | 打包 | 通过 `scripts/package-linux.sh` 生成 AppImage、`.deb`、pacman 包；用户级 `scripts/install-linux.sh`；AppStream + hicolor + 桌面入口 | 预留模板 `packaging/macos/Info.plist`；尚无 `.app`/DMG 构建 | 预留模板 `packaging/windows/whaler.rc`；尚无安装器/manifest 构建 |
 
 ### Linux 软件包构建

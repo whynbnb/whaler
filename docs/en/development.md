@@ -232,7 +232,7 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 - `assets/fonts/` contains IBM Plex Sans Regular/SemiBold/Italic and JetBrains Mono Regular/Bold.
 - `assets.rs` embeds them via `include_bytes!` and registers them in `load_fonts(cx)` using `cx.text_system().add_fonts(...)`; failures print a warning and the app continues with fallback fonts.
 - Font family names used in styles: `IBM Plex Sans` and `JetBrains Mono` (`theme::FONT_SANS`, `theme::FONT_MONO`).
-- CJK text relies on the operating system’s fallback fonts. Bundling a CJK font would add many megabytes; keep that in mind if the UI must work on systems without CJK fonts.
+- CJK text relies on operating system fonts, but `theme::sans_font()` pins an explicit sans-serif `FontFallbacks` chain (`theme::CJK_SANS_FALLBACKS`: Noto Sans CJK, Source Han Sans, WenQuanYi Micro Hei, PingFang SC, Microsoft YaHei, …) so Chinese never falls back to a serif face. The root view in `app.rs` calls `.font(theme::sans_font())`; child `.font_family(...)` overrides inherit the fallback chain. Bundling a CJK font would add many megabytes; keep that in mind if the UI must work on systems without CJK fonts.
 
 ## 8. Code conventions and patterns
 
@@ -291,7 +291,7 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 - **A string appears in Chinese in English mode:** the source literal was not wrapped with `t()`/`tf!()` or is missing from `src/i18n_en.rs` (lookup falls back to the Chinese key). Add it to the table and rebuild.
 - **Follow system picks the wrong theme/language:** theme reads `window.appearance()` (on Linux via the XDG desktop portal / X11; on macOS NSAppearance); language reads `sys_locale::get_locale()` at startup and when selecting Follow system. Pick Dark/Light or Chinese/English explicitly, or check the OS locale.
 - **Window fails to open on Linux:** verify `WAYLAND_DISPLAY` or `DISPLAY` is set for the process and that a GPU driver is available. Run with `RUST_LOG=info` to see GPUI’s compositor/GPU logs. Under X11-only sessions, ensure the `x11` feature is enabled in `Cargo.toml` (it is by default via `gpui_platform` features); same for `wayland`.
-- **Chinese text renders as boxes or looks inconsistent:** install a CJK system font; the bundled fonts cover Latin only.
+- **Chinese text renders as boxes, serif, or looks inconsistent:** install a sans-serif CJK system font (for example Noto Sans CJK SC). The bundled fonts cover Latin only; `theme::CJK_SANS_FALLBACKS` lists the sans-serif CJK families Whaler tries before cosmic-text's default fallback.
 - **Icons are invisible after adding/changing one:** check the name spelling, that the SVG is in `assets/icons`, and that `.text_color(...)` is set on the `Svg`. Rebuild so `build.rs` picks it up.
 - **A modal opens but typing has no effect:** ensure the first input received `pending_focus` (set via `focus_input` in the open helper) and that the input has `track_focus` (TextInput render already does). Test Enter/Esc bindings with `WhalerInput` key context.
 - **Clicks on a child control also trigger the parent row:** call `cx.stop_propagation()` in the child listener.
@@ -320,7 +320,7 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 | Engine binaries | `docker` / `podman` expected in PATH | May live in `/usr/local/bin`, `/opt/homebrew/bin`, or Docker Desktop paths; set custom binary explicitly | May be `docker.exe` / `podman.exe` or full paths; console windows hidden |
 | Config location | `~/.config/whaler/config.json` (via `dirs`) | `~/Library/Application Support/whaler/config.json` | `%APPDATA%\whaler\config.json` |
 | System theme/locale | `window.appearance()` (XDG portal on Wayland; X11 fallback) and `sys-locale` (`LANG` etc.) | `NSAppearance` + macOS locale via `sys-locale`; follow-system untested on hardware | GPUI window appearance + Windows locale via `sys-locale`; untested on hardware |
-| Fonts | System CJK fallback needed | System CJK fallback (PingFang etc.); untested | System CJK fallback (Microsoft YaHei etc.); untested |
+| Fonts | Explicit sans-serif CJK fallback chain (Noto Sans CJK etc.), system fonts required | PingFang SC / Hiragino Sans GB in fallback chain; untested | Microsoft YaHei UI / YaHei in fallback chain; untested |
 | Packaging | AppImage, `.deb`, pacman packages via `scripts/package-linux.sh`; user-level `scripts/install-linux.sh`; AppStream + hicolor + desktop entry | Reserved template in `packaging/macos/Info.plist`; no `.app`/DMG build yet | Reserved template in `packaging/windows/whaler.rc`; no installer/manifest build yet |
 
 ### Linux packaging

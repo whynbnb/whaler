@@ -5,6 +5,39 @@ use std::sync::atomic::{AtomicU8, Ordering};
 pub const FONT_SANS: &str = "IBM Plex Sans";
 pub const FONT_MONO: &str = "JetBrains Mono";
 
+/// Sans-serif CJK fallbacks, in priority order. GPUI's default cosmic-text
+/// fallback can pick a serif CJK face when the primary IBM Plex Sans lacks
+/// Han glyphs, so the UI root pins an explicit sans-serif chain instead.
+pub const CJK_SANS_FALLBACKS: &[&str] = &[
+    "Noto Sans CJK SC",
+    "Noto Sans SC",
+    "Source Han Sans SC",
+    "Source Han Sans CN",
+    "WenQuanYi Micro Hei",
+    "PingFang SC",
+    "Hiragino Sans GB",
+    "Microsoft YaHei UI",
+    "Microsoft YaHei",
+    "Noto Sans CJK TC",
+    "Noto Sans CJK JP",
+    "Noto Sans CJK KR",
+    "Noto Sans CJK HK",
+    "Noto Sans",
+    "DejaVu Sans",
+];
+
+/// Primary UI sans font plus explicit sans-serif CJK fallbacks.
+pub fn sans_font() -> gpui::Font {
+    let mut font = gpui::font(FONT_SANS);
+    font.fallbacks = Some(gpui::FontFallbacks::from_fonts(
+        CJK_SANS_FALLBACKS
+            .iter()
+            .map(|name| (*name).to_string())
+            .collect(),
+    ));
+    font
+}
+
 /// User-facing theme preference, persisted in `AppConfig`.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]

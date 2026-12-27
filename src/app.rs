@@ -826,7 +826,7 @@ impl Render for Whaler {
             .size_full()
             .bg(theme::bg())
             .text_color(theme::text())
-            .font_family(theme::FONT_SANS)
+            .font(theme::sans_font())
             .overflow_hidden()
             .child(self.render_sidebar(cx))
             .child(
