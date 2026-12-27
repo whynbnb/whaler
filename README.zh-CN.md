@@ -6,6 +6,8 @@
 
 # Whaler · Container Cockpit
 
+> Vibe Coding而成（DeepSeek V4.1 Flash 1214 / OpenCode / HITL）
+
 > 使用 **Rust** 与 **[GPUI](https://gpui.rs)** 构建的跨平台 **Docker / Podman 双引擎**桌面容器驾驶舱。
 > 在一个专注的工作区里同时管理本地与远程引擎：容器、镜像、数据卷、网络、Compose 应用栈、Podman Pod、实时日志、内置命令终端、安全巡检、镜像更新雷达与资源清理中心。
 

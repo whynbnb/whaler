@@ -6,6 +6,8 @@
 
 # Whaler · Container Cockpit
 
+> Vibe-coded with DeepSeek V4.1 Flash 1214 / OpenCode / HITL
+
 > A cross-platform desktop container cockpit for **Docker and Podman**, built with **Rust** and **[GPUI](https://gpui.rs)**.
 > Manage local and remote engines side by side — containers, images, volumes, networks, Compose stacks, Podman Pods, live logs, a built-in command terminal, security auditing, an image update radar, and a cleanup center — in one focused workspace.
 
