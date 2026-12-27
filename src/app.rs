@@ -504,6 +504,15 @@ pub struct TagImageModal {
 }
 
 #[derive(Clone)]
+pub struct ImageSearchModal {
+    pub query: Entity<TextInput>,
+    pub results: Vec<ImageSearchResult>,
+    pub loading: bool,
+    pub error: Option<String>,
+    pub searched: bool,
+}
+
+#[derive(Clone)]
 pub struct ContainerCopyModal {
     pub id: String,
     pub name: String,
@@ -632,6 +641,7 @@ pub enum Modal {
     Templates(TemplatesModal),
     VolumeBackup(VolumeBackupModal),
     ContainerCopy(ContainerCopyModal),
+    ImageSearch(ImageSearchModal),
     CommitContainer(CommitContainerModal),
     ExportContainer(ExportContainerModal),
     Confirm(ConfirmModal),

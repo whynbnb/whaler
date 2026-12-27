@@ -434,6 +434,10 @@ static EN: &[(&str, &str)] = &[
         "e.g. nginx:alpine or redis:7-alpine",
     ),
     (
+        "例如 nginx、postgres 或 redis",
+        "for example nginx, postgres, or redis",
+    ),
+    (
         "例如 registry.example.com/owner/app:tag",
         "for example registry.example.com/owner/app:tag",
     ),
@@ -690,7 +694,15 @@ static EN: &[(&str, &str)] = &[
         "在 Docker 与 Podman 连接之间切换",
         "Switch between Docker and Podman connections",
     ),
+    (
+        "在当前引擎配置的镜像仓库中搜索可用镜像",
+        "Search available images in registries configured for the current engine",
+    ),
     ("在浏览器中打开", "Open in browser"),
+    (
+        "在远程镜像仓库中搜索可用镜像",
+        "Search remote registries for available images",
+    ),
     (
         "在镜像或运行参数中通过 --user 指定非特权 UID/GID，例如 --user 1000:1000。",
         "Specify a non-privileged UID/GID via --user in the image or run arguments, e.g. --user 1000:1000.",
@@ -742,6 +754,7 @@ static EN: &[(&str, &str)] = &[
     ),
     ("安全评分 · 等级 {}", "Security score · Grade {}"),
     ("完成", "Done"),
+    ("官方", "Official"),
     (
         "定期重新读取容器、镜像、资源统计与磁盘占用；执行变更任务时会自动让路，避免状态竞争",
         "Periodically re-read containers, images, stats, and disk usage; pauses while mutating tasks run to avoid races",
@@ -941,6 +954,10 @@ static EN: &[(&str, &str)] = &[
     (
         "尚未检查此镜像，点击右侧「检查」重试",
         "This image has not been checked yet; click \"Check\" on the right to retry",
+    ),
+    (
+        "尝试更换关键词，或确认当前网络可以访问镜像仓库",
+        "Try a different keyword or make sure the registry is reachable",
     ),
     (
         "尝试更换搜索关键字或清空筛选条件",
@@ -1221,6 +1238,7 @@ static EN: &[(&str, &str)] = &[
         "把本地镜像推送到远程仓库",
         "Push a local image to a remote registry",
     ),
+    ("拉取", "Pull"),
     ("拉取 {} 个镜像更新", "Pull image updates: {}"),
     (
         "拉取、标记、清理，并通过 Registry v2 摘要对比发现可更新镜像",
@@ -1234,6 +1252,10 @@ static EN: &[(&str, &str)] = &[
     (
         "拉取完成后会自动出现在镜像列表，并显示在更新雷达中。私有仓库请先在终端执行对应引擎的 login。",
         "After pulling, the image appears in the image list and update radar. For private registries, run the engine's login command in a terminal first.",
+    ),
+    (
+        "拉取完成后会自动出现在镜像列表，并显示在更新雷达中。私有仓库请先点击镜像页的「仓库登录」完成认证。",
+        "After pulling, the image appears in the image list and update radar. For private registries, authenticate first with Registry login on the Images page.",
     ),
     ("拉取更新", "Pull update"),
     ("拉取更新 {}", "Pull update {}"),
@@ -1292,7 +1314,13 @@ static EN: &[(&str, &str)] = &[
         "Note: tags sharing the same image ID share layers, so total size may double-count",
     ),
     ("插入到子命令之前", "Inserted before the subcommand"),
+    ("搜索", "Search"),
     ("搜索或跳转…", "Search or jump to…"),
+    ("搜索镜像", "Search images"),
+    (
+        "搜索镜像，例如 nginx、postgres、redis",
+        "Search images, for example nginx, postgres, redis",
+    ),
     (
         "摘要一致即最新；不一致则提示有可用更新，并支持一键拉取单个或全部更新。检查过程只读，不会改动本地镜像。",
         "Matching digests mean up to date; differences are reported as available updates, with one-click pull for one or all. The check is read-only and never modifies local images.",
@@ -1496,6 +1524,7 @@ static EN: &[(&str, &str)] = &[
         "Checking {} images concurrently; some registries may time out due to network or rate limits (max 7s per request)…",
     ),
     ("正在执行…", "Running…"),
+    ("正在搜索远程镜像仓库…", "Searching remote registries…"),
     ("正在检查 {} 个容器…", "Checking {} containers…"),
     (
         "正在监听引擎事件，启动或停止一个容器试试",
@@ -1546,6 +1575,7 @@ static EN: &[(&str, &str)] = &[
     ("没有匹配的镜像", "No matching images"),
     ("没有可更新的镜像", "No images to update"),
     ("没有可检查的镜像", "No images to check"),
+    ("没有找到匹配的镜像", "No matching images found"),
     (
         "没有挂载数据卷或主机目录",
         "No volumes or host directories mounted",
@@ -1793,6 +1823,10 @@ static EN: &[(&str, &str)] = &[
     ("系统信息", "System info"),
     ("约 {}", "~{}"),
     ("终端", "Terminal"),
+    (
+        "结果来自当前引擎的 search 命令；点击「拉取」会打开拉取确认并填入镜像名称。私有仓库请先用「仓库登录」登录。",
+        "Results come from the engine's search command. Clicking Pull opens the pull dialog with the image name filled in. Log in to private registries with Registry login first.",
+    ),
     ("统一发布端口", "Unified port publishing"),
     ("编排与资源管理", "Stacks and resource management"),
     (
@@ -1820,6 +1854,7 @@ static EN: &[(&str, &str)] = &[
         "Auto-refresh is off · press Ctrl R to refresh manually",
     ),
     ("自动刷新间隔", "Auto-refresh interval"),
+    ("自动化", "Automated"),
     (
         "自动识别 Compose 项目并批量管理",
         "Detect Compose projects and manage them in bulk",
@@ -1960,9 +1995,11 @@ static EN: &[(&str, &str)] = &[
         "请至少定义一个 services 服务",
         "Define at least one service under services",
     ),
+    ("请输入搜索关键词", "Enter a search keyword"),
     ("请输入新的容器名称", "Enter a new container name"),
     ("请输入新的镜像标签", "Enter a new image tag"),
     ("请输入要执行的命令", "Enter a command to run"),
+    ("请输入要搜索的镜像关键词", "Enter an image search keyword"),
     ("请输入镜像名称", "Enter an image name"),
     ("读取应用栈日志失败：{}", "Failed to read stack logs: {}"),
     ("读取日志失败：{}", "Failed to read logs: {}"),

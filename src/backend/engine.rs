@@ -1610,6 +1610,50 @@ pub fn registry_logout(profile: &Profile, server: &str) -> Result<String, String
     Ok(tf!("已退出仓库 {}", label))
 }
 
+/// Search a remote registry for images (`docker search` / `podman search`).
+pub fn search_images(profile: &Profile, term: &str) -> Result<Vec<ImageSearchResult>, String> {
+    let term = term.trim();
+    if term.is_empty() {
+        return Err(t("请输入要搜索的镜像关键词").into());
+    }
+    let args = match profile.kind {
+        EngineKind::Docker => vec![
+            s("search"),
+            s("--limit"),
+            s("25"),
+            s("--format"),
+            s("{{json .}}"),
+            arg(term),
+        ],
+        EngineKind::Podman => vec![
+            s("search"),
+            s("--limit"),
+            s("25"),
+            s("--format"),
+            s("json"),
+            arg(term),
+        ],
+    };
+    let out = run_owned(profile, args)?;
+    let mut results = vec![];
+    for v in parse_json_stream(&out) {
+        let name = vstr_any(&v, &["Name", "name"]);
+        if name.is_empty() {
+            continue;
+        }
+        let official_raw = vstr_any(&v, &["IsOfficial", "Official", "official"]);
+        let automated_raw = vstr_any(&v, &["IsAutomated", "Automated", "automated"]);
+        results.push(ImageSearchResult {
+            name,
+            description: vstr_any(&v, &["Description", "description"]),
+            stars: vstr_any(&v, &["StarCount", "Stars", "stars"]),
+            official: matches!(official_raw.as_str(), "true" | "True" | "[OK]" | "1"),
+            automated: matches!(automated_raw.as_str(), "true" | "True" | "[OK]" | "1"),
+        });
+    }
+    Ok(results)
+}
+
 fn summarize_lines(text: &str, max: usize) -> String {
     let lines: Vec<&str> = text
         .lines()

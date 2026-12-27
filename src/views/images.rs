@@ -137,6 +137,11 @@ impl Whaler {
                     .items_center()
                     .gap(px(7.))
                     .child(
+                        btn_secondary_sm("images-search", Some("search"), t("搜索镜像")).on_click(
+                            cx.listener(|this, _, _, cx| this.open_image_search_modal("", cx)),
+                        ),
+                    )
+                    .child(
                         btn_secondary_sm("images-build", Some("package"), t("构建镜像")).on_click(
                             cx.listener(|this, _, _, cx| this.open_build_image_modal(None, cx)),
                         ),

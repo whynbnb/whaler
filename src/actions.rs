@@ -1077,6 +1077,76 @@ impl Whaler {
         cx.notify();
     }
 
+    pub(crate) fn open_image_search_modal(&mut self, prefill: &str, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let query = self.make_input(
+            cx,
+            t("搜索镜像，例如 nginx、postgres、redis"),
+            prefill,
+            true,
+        );
+        self.modal = Modal::ImageSearch(ImageSearchModal {
+            query: query.clone(),
+            results: vec![],
+            loading: false,
+            error: None,
+            searched: false,
+        });
+        self.track_modal_inputs(cx, &[query.clone()]);
+        self.focus_input(&query, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn search_images(&mut self, cx: &mut Context<Self>) {
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let term = match &self.modal {
+            Modal::ImageSearch(m) => m.query.read(cx).value().trim().to_string(),
+            _ => return,
+        };
+        if term.is_empty() {
+            self.toast(
+                ToastKind::Error,
+                t("请输入搜索关键词"),
+                t("例如 nginx、postgres 或 redis"),
+                cx,
+            );
+            return;
+        }
+        if let Modal::ImageSearch(m) = &mut self.modal {
+            if m.loading {
+                return;
+            }
+            m.loading = true;
+            m.error = None;
+            m.searched = true;
+        }
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { engine::search_images(&profile, &term) })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                if let Modal::ImageSearch(m) = &mut this.modal {
+                    m.loading = false;
+                    match res {
+                        Ok(results) => {
+                            m.results = results;
+                            m.error = None;
+                        }
+                        Err(e) => {
+                            m.results.clear();
+                            m.error = Some(e);
+                        }
+                    }
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn open_push_image_modal(&mut self, reference: String, cx: &mut Context<Self>) {
         self.begin_modal();
         let reference = self.make_input(cx, "registry.example.com/owner/app:tag", &reference, true);
@@ -1579,6 +1649,9 @@ impl Whaler {
                     });
                 }
             }
+            Modal::ImageSearch(_) => {
+                self.search_images(cx);
+            }
             Modal::ContainerCopy(m) => {
                 let container_path = m.container_path.read(cx).value().trim().to_string();
                 let host_path = m.host_path.read(cx).value().trim().to_string();
@@ -1776,6 +1849,13 @@ impl Whaler {
                 title: t("构建镜像"),
                 subtitle: t("从 Dockerfile / Containerfile 构建新镜像"),
                 icon: "package",
+                category: t("操作"),
+            },
+            PaletteItem {
+                id: "act:search-image",
+                title: t("搜索镜像"),
+                subtitle: t("在远程镜像仓库中搜索可用镜像"),
+                icon: "search",
                 category: t("操作"),
             },
             PaletteItem {
@@ -1977,6 +2057,7 @@ impl Whaler {
             "act:run" => self.open_run_modal(None, cx),
             "act:pull" => self.open_pull_modal(None, cx),
             "act:build-image" => self.open_build_image_modal(None, cx),
+            "act:search-image" => self.open_image_search_modal("", cx),
             "act:load-image" => self.open_load_image_modal(cx),
             "act:registry-login" => self.open_registry_auth_modal(cx),
             "act:audit" => {

@@ -661,6 +661,15 @@ pub struct ImageDetail {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct ImageSearchResult {
+    pub name: String,
+    pub description: String,
+    pub stars: String,
+    pub official: bool,
+    pub automated: bool,
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Volume {
     pub name: String,
     pub driver: String,

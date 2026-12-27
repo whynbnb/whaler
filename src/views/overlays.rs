@@ -230,6 +230,7 @@ impl Whaler {
             Modal::Templates(_) => self.render_templates_modal(cx),
             Modal::VolumeBackup(m) => self.render_volume_backup_modal(m, cx),
             Modal::ContainerCopy(m) => self.render_container_copy_modal(m, cx),
+            Modal::ImageSearch(m) => self.render_image_search_modal(m, cx),
             Modal::CommitContainer(m) => self.render_commit_container_modal(m, cx),
             Modal::ExportContainer(m) => self.render_export_container_modal(m, cx),
             Modal::Confirm(m) => self.render_confirm_modal(m, cx),
@@ -864,7 +865,7 @@ impl Whaler {
                         div()
                             .flex_1()
                             .min_w(px(0.))
-                            .child(t("拉取完成后会自动出现在镜像列表，并显示在更新雷达中。私有仓库请先在终端执行对应引擎的 login。")),
+                            .child(t("拉取完成后会自动出现在镜像列表，并显示在更新雷达中。私有仓库请先点击镜像页的「仓库登录」完成认证。")),
                     ),
             )
             .into_any_element();
@@ -1353,6 +1354,207 @@ impl Whaler {
             "tag",
             theme::cyan(),
             500.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_image_search_modal(&self, m: ImageSearchModal, cx: &mut Context<Self>) -> AnyElement {
+        let query = m.query.clone();
+        let loading = m.loading;
+        let error = m.error.clone();
+        let searched = m.searched;
+        let results = m.results.clone();
+
+        let search_row = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .flex_1()
+                    .min_w(px(0.))
+                    .h(px(40.))
+                    .px(px(11.))
+                    .rounded(px(9.))
+                    .bg(theme::surface2())
+                    .border_1()
+                    .border_color(theme::border())
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(12.))
+                    .text_color(theme::text())
+                    .child(icon("search").size(px(15.)).text_color(theme::faint()))
+                    .child(div().flex_1().min_w(px(0.)).child(query)),
+            )
+            .child(
+                btn_secondary("image-search-submit", Some("search"), t("搜索"))
+                    .on_click(cx.listener(|this, _, _, cx| this.search_images(cx))),
+            );
+
+        let mut content = div().flex().flex_col().gap(px(9.)).w_full();
+        let has_error = error.is_some();
+        if let Some(err) = error {
+            content = content.child(error_box(&err));
+        }
+        if loading {
+            content = content.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(8.))
+                    .py(px(32.))
+                    .text_size(px(12.5))
+                    .text_color(theme::muted())
+                    .child(
+                        icon("loader-circle")
+                            .size(px(16.))
+                            .text_color(theme::accent()),
+                    )
+                    .child(t("正在搜索远程镜像仓库…")),
+            );
+        } else if searched && results.is_empty() && !has_error {
+            content = content.child(empty_state(
+                "search",
+                theme::faint(),
+                t("没有找到匹配的镜像"),
+                t("尝试更换关键词，或确认当前网络可以访问镜像仓库"),
+            ));
+        } else if !results.is_empty() {
+            let mut list = div()
+                .id("image-search-results")
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .max_h(px(420.))
+                .overflow_y_scroll();
+            for (i, r) in results.iter().enumerate() {
+                let pull_name = r.name.clone();
+                let mut tags = div().flex().items_center().gap(px(5.)).flex_none();
+                if r.official {
+                    tags = tags.child(pill(t("官方"), theme::blue(), theme::blue_soft()));
+                }
+                if r.automated {
+                    tags = tags.child(pill(t("自动化"), theme::faint(), theme::surface2()));
+                }
+                if !r.stars.is_empty() && r.stars != "0" {
+                    tags = tags.child(pill(
+                        format!("★ {}", r.stars),
+                        theme::amber(),
+                        theme::amber_soft(),
+                    ));
+                }
+                list = list.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .px(px(10.))
+                        .py(px(8.))
+                        .rounded(px(10.))
+                        .bg(theme::surface2().opacity(0.6))
+                        .border_1()
+                        .border_color(theme::border())
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .flex_none()
+                                .size(px(32.))
+                                .rounded(px(9.))
+                                .bg(theme::blue_soft())
+                                .text_color(theme::blue())
+                                .child(icon("layers").size(px(16.))),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .gap(px(2.))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(7.))
+                                        .flex_wrap()
+                                        .child(
+                                            div()
+                                                .text_size(px(12.5))
+                                                .font_family(theme::FONT_MONO)
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(theme::text())
+                                                .truncate()
+                                                .child(r.name.clone()),
+                                        )
+                                        .child(tags),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(theme::muted())
+                                        .truncate()
+                                        .child(if r.description.is_empty() {
+                                            "—".to_string()
+                                        } else {
+                                            r.description.clone()
+                                        }),
+                                ),
+                        )
+                        .child(
+                            btn_soft_sm(format!("search-pull-{i}"), Some("download"), t("拉取"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_pull_modal(Some(&pull_name), cx);
+                                })),
+                        ),
+                );
+            }
+            content = content.child(list);
+        }
+
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(11.))
+            .w_full()
+            .child(search_row)
+            .child(
+                div()
+                    .text_size(px(11.))
+                    .line_height(px(17.))
+                    .text_color(theme::faint())
+                    .child(t(
+                        "结果来自当前引擎的 search 命令；点击「拉取」会打开拉取确认并填入镜像名称。私有仓库请先用「仓库登录」登录。",
+                    )),
+            )
+            .child(content)
+            .into_any_element();
+        let footer = div()
+            .flex()
+            .items_center()
+            .justify_end()
+            .px(px(22.))
+            .py(px(15.))
+            .border_t_1()
+            .border_color(theme::border())
+            .child(
+                btn_ghost("image-search-close", None, t("关闭"))
+                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+            )
+            .into_any_element();
+        modal_shell(
+            t("搜索镜像"),
+            t("在当前引擎配置的镜像仓库中搜索可用镜像"),
+            "search",
+            theme::blue(),
+            760.,
             body,
             footer,
             cx,
