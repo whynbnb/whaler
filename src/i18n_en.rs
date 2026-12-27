@@ -1144,6 +1144,10 @@ static EN: &[(&str, &str)] = &[
         "Compose templates for common self-hosted apps, pre-filled and ready to deploy",
     ),
     (
+        "并发访问标准 Registry v2 API（Docker Hub、GHCR、Quay、私有仓库等），自动完成 Bearer / Basic 认证并读取最新摘要；需要认证的仓库会复用 docker / podman login 保存在本机的凭据。",
+        "Concurrently queries standard Registry v2 APIs (Docker Hub, GHCR, Quay, private registries, etc.), completes Bearer / Basic authentication, and reads the latest digest; authenticated registries reuse credentials saved locally by docker / podman login.",
+    ),
+    (
         "并发访问标准 Registry v2 API（Docker Hub、GHCR、Quay、私有仓库等），自动完成匿名 Bearer 认证并读取最新摘要。",
         "Concurrently query standard Registry v2 APIs (Docker Hub, GHCR, Quay, private registries, etc.), handling anonymous Bearer auth and reading the latest digest.",
     ),
@@ -1543,6 +1547,10 @@ static EN: &[(&str, &str)] = &[
     ("未发现安全风险项", "No security risks found"),
     ("未发现风险项。\n", "No findings.\n"),
     ("未启用", "Disabled"),
+    (
+        "未授权（私有仓库凭据无效或缺少权限）",
+        "Unauthorized (private registry credentials are invalid or lack permission)",
+    ),
     (
         "未授权（私有仓库需要先登录）",
         "Unauthorized (private registries require login)",
@@ -1993,6 +2001,14 @@ static EN: &[(&str, &str)] = &[
     (
         "至少需要保留一个引擎连接",
         "At least one engine connection must be kept",
+    ),
+    (
+        "获取仓库令牌失败（HTTP {}）",
+        "Failed to obtain registry token (HTTP {})",
+    ),
+    (
+        "获取仓库令牌失败：{}",
+        "Failed to obtain registry token: {}",
     ),
     (
         "获取匿名令牌失败（HTTP {}）",

@@ -3,6 +3,7 @@ use crate::i18n::t;
 use crate::tf;
 use serde_json::Value;
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -130,7 +131,193 @@ pub struct UpdateResult {
     pub checked_at: i64,
 }
 
+#[derive(Clone, Debug)]
+pub struct RegistryCreds {
+    pub username: String,
+    pub password: String,
+}
+
+const B64_TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn b64_encode(input: &[u8]) -> String {
+    let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
+    for chunk in input.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        out.push(B64_TABLE[((n >> 18) & 63) as usize] as char);
+        out.push(B64_TABLE[((n >> 12) & 63) as usize] as char);
+        if chunk.len() > 1 {
+            out.push(B64_TABLE[((n >> 6) & 63) as usize] as char);
+        } else {
+            out.push('=');
+        }
+        if chunk.len() > 2 {
+            out.push(B64_TABLE[(n & 63) as usize] as char);
+        } else {
+            out.push('=');
+        }
+    }
+    out
+}
+
+fn b64_decode(input: &str) -> Option<Vec<u8>> {
+    let clean: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let mut out = vec![];
+    let mut buf = 0u32;
+    let mut bits = 0u32;
+    for b in clean {
+        if b == b'=' {
+            break;
+        }
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32;
+        buf = (buf << 6) | val;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xFF) as u8);
+        }
+    }
+    Some(out)
+}
+
+fn normalize_registry_key(key: &str) -> String {
+    let mut k = key.trim();
+    for prefix in ["https://", "http://"] {
+        if let Some(rest) = k.strip_prefix(prefix) {
+            k = rest;
+            break;
+        }
+    }
+    let k = k
+        .split('/')
+        .next()
+        .unwrap_or(k)
+        .trim_end_matches('/')
+        .to_ascii_lowercase();
+    match k.as_str() {
+        "index.docker.io" | "registry-1.docker.io" | "docker.io" => "docker.io".into(),
+        _ => k,
+    }
+}
+
+fn parse_auth_file(text: &str) -> Vec<(String, RegistryCreds)> {
+    let Ok(v) = serde_json::from_str::<Value>(text) else {
+        return vec![];
+    };
+    let Some(auths) = v.get("auths").and_then(|a| a.as_object()) else {
+        return vec![];
+    };
+    let mut out = vec![];
+    for (server, entry) in auths {
+        let mut username = entry
+            .get("username")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+        let mut password = entry
+            .get("password")
+            .and_then(|x| x.as_str())
+            .unwrap_or("")
+            .to_string();
+        if let Some(auth) = entry.get("auth").and_then(|x| x.as_str()) {
+            if let Some(bytes) = b64_decode(auth) {
+                if let Ok(decoded) = String::from_utf8(bytes) {
+                    if let Some((u, p)) = decoded.split_once(':') {
+                        username = u.to_string();
+                        password = p.to_string();
+                    }
+                }
+            }
+        }
+        if !username.is_empty() && !password.is_empty() {
+            out.push((
+                normalize_registry_key(server),
+                RegistryCreds { username, password },
+            ));
+        }
+    }
+    out
+}
+
+fn credential_paths() -> Vec<PathBuf> {
+    let mut paths = vec![];
+    if let Some(dir) = std::env::var_os("DOCKER_CONFIG") {
+        paths.push(PathBuf::from(dir).join("config.json"));
+    }
+    if let Some(dir) = dirs::home_dir() {
+        paths.push(dir.join(".docker").join("config.json"));
+    }
+    if let Some(file) = std::env::var_os("REGISTRY_AUTH_FILE") {
+        paths.push(PathBuf::from(file));
+    }
+    if let Some(dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        paths.push(PathBuf::from(dir).join("containers").join("auth.json"));
+    }
+    if let Some(dir) = std::env::var_os("XDG_CONFIG_HOME") {
+        paths.push(PathBuf::from(dir).join("containers").join("auth.json"));
+    }
+    if let Some(dir) = dirs::config_dir() {
+        paths.push(dir.join("containers").join("auth.json"));
+    }
+    paths
+}
+
+/// Load registry credentials saved by docker / podman login into an auth file.
+pub fn load_credentials() -> HashMap<String, RegistryCreds> {
+    let mut map = HashMap::new();
+    for path in credential_paths() {
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        for (server, creds) in parse_auth_file(&text) {
+            map.entry(server).or_insert(creds);
+        }
+    }
+    map
+}
+
+fn creds_for<'a>(
+    r: &ImageRef,
+    creds: &'a HashMap<String, RegistryCreds>,
+) -> Option<&'a RegistryCreds> {
+    let reg = normalize_registry_key(&r.registry);
+    let api = normalize_registry_key(&r.api_host());
+    creds.get(&reg).or_else(|| creds.get(&api))
+}
+
+fn basic_auth_header(creds: &RegistryCreds) -> String {
+    format!(
+        "Basic {}",
+        b64_encode(format!("{}:{}", creds.username, creds.password).as_bytes())
+    )
+}
+
+fn unauthorized_message(had_creds: bool) -> String {
+    if had_creds {
+        t("未授权（私有仓库凭据无效或缺少权限）").to_string()
+    } else {
+        t("未授权（私有仓库需要先登录）").to_string()
+    }
+}
+
 pub fn check_image_update(image: &Image) -> UpdateResult {
+    let creds = load_credentials();
+    check_image_update_with(image, &creds)
+}
+
+pub fn check_image_update_with(
+    image: &Image,
+    creds: &HashMap<String, RegistryCreds>,
+) -> UpdateResult {
     let now = chrono::Utc::now().timestamp();
     let reference = image.reference();
     let local_digest = image.local_digest().unwrap_or_default();
@@ -156,7 +343,8 @@ pub fn check_image_update(image: &Image) -> UpdateResult {
         result.message = t("本地镜像没有仓库摘要，可能是本地构建产物").into();
         return result;
     }
-    match fetch_remote_digest(&parsed) {
+    let creds_opt = creds_for(&parsed, creds);
+    match fetch_remote_digest_with(&parsed, creds_opt) {
         Ok(remote) => {
             result.remote_digest = Some(remote.clone());
             if remote.eq_ignore_ascii_case(&local_digest) {
@@ -182,6 +370,7 @@ pub fn check_updates(images: &[Image]) -> Vec<UpdateResult> {
         return vec![];
     }
     let workers = n.min(6);
+    let creds = load_credentials();
     let next = AtomicUsize::new(0);
     let results: Mutex<Vec<Option<UpdateResult>>> = Mutex::new((0..n).map(|_| None).collect());
     std::thread::scope(|scope| {
@@ -192,7 +381,7 @@ pub fn check_updates(images: &[Image]) -> Vec<UpdateResult> {
                     if i >= n {
                         break;
                     }
-                    let res = check_image_update(&images[i]);
+                    let res = check_image_update_with(&images[i], &creds);
                     if let Ok(mut guard) = results.lock() {
                         guard[i] = Some(res);
                     }
@@ -229,6 +418,15 @@ fn percent_encode(input: &str) -> String {
 }
 
 pub fn fetch_remote_digest(r: &ImageRef) -> Result<String, String> {
+    let creds = load_credentials();
+    let creds_opt = creds_for(r, &creds);
+    fetch_remote_digest_with(r, creds_opt)
+}
+
+pub fn fetch_remote_digest_with(
+    r: &ImageRef,
+    creds: Option<&RegistryCreds>,
+) -> Result<String, String> {
     let agent = make_agent();
     let host = r.api_host();
     let scheme = r.scheme();
@@ -258,15 +456,30 @@ pub fn fetch_remote_digest(r: &ImageRef) -> Result<String, String> {
             .and_then(|v| v.to_str().ok())
             .unwrap_or("")
             .to_string();
-        let token = obtain_token(&agent, &challenge, &r.repository)?;
-        resp = agent
-            .get(&url)
-            .header("Accept", ACCEPT_MANIFEST)
-            .header("User-Agent", "Whaler/0.1 (container cockpit)")
-            .header("Authorization", format!("Bearer {token}"))
-            .call()
-            .map_err(|e| tf!("网络错误：{}", short_error(&e.to_string())))?;
-        status = resp.status().as_u16();
+        let lower = challenge.trim().to_ascii_lowercase();
+        if lower.starts_with("basic") {
+            let Some(c) = creds else {
+                return Err(unauthorized_message(false));
+            };
+            resp = agent
+                .get(&url)
+                .header("Accept", ACCEPT_MANIFEST)
+                .header("User-Agent", "Whaler/0.1 (container cockpit)")
+                .header("Authorization", basic_auth_header(c))
+                .call()
+                .map_err(|e| tf!("网络错误：{}", short_error(&e.to_string())))?;
+            status = resp.status().as_u16();
+        } else {
+            let token = obtain_token(&agent, &challenge, &r.repository, creds)?;
+            resp = agent
+                .get(&url)
+                .header("Accept", ACCEPT_MANIFEST)
+                .header("User-Agent", "Whaler/0.1 (container cockpit)")
+                .header("Authorization", format!("Bearer {token}"))
+                .call()
+                .map_err(|e| tf!("网络错误：{}", short_error(&e.to_string())))?;
+            status = resp.status().as_u16();
+        }
     }
 
     if status == 200 {
@@ -284,7 +497,7 @@ pub fn fetch_remote_digest(r: &ImageRef) -> Result<String, String> {
     }
 
     let reason = match status {
-        401 | 403 => t("未授权（私有仓库需要先登录）").to_string(),
+        401 | 403 => unauthorized_message(creds.is_some()),
         404 => tf!("远程仓库不存在 {}:{}", r.repository, r.tag),
         429 => t("触发仓库速率限制，请稍后重试").to_string(),
         500..=599 => tf!("远程仓库暂时不可用（HTTP {}）", status),
@@ -352,7 +565,12 @@ fn parse_bearer_challenge(header: &str) -> HashMap<String, String> {
     map
 }
 
-fn obtain_token(agent: &ureq::Agent, challenge: &str, repository: &str) -> Result<String, String> {
+fn obtain_token(
+    agent: &ureq::Agent,
+    challenge: &str,
+    repository: &str,
+    creds: Option<&RegistryCreds>,
+) -> Result<String, String> {
     let params = parse_bearer_challenge(challenge);
     let Some(realm) = params.get("realm") else {
         return Err(t("远程仓库要求认证，但未提供 Bearer 认证地址").into());
@@ -373,16 +591,23 @@ fn obtain_token(agent: &ureq::Agent, challenge: &str, repository: &str) -> Resul
             url.push_str(&format!("&account={}", percent_encode(account)));
         }
     }
-    let mut resp = agent
+    let mut req = agent
         .get(&url)
         .header("Accept", "application/json")
-        .header("User-Agent", "Whaler/0.1 (container cockpit)")
+        .header("User-Agent", "Whaler/0.1 (container cockpit)");
+    if let Some(c) = creds {
+        req = req.header("Authorization", basic_auth_header(c));
+    }
+    let mut resp = req
         .call()
-        .map_err(|e| tf!("获取匿名令牌失败：{}", short_error(&e.to_string())))?;
+        .map_err(|e| tf!("获取仓库令牌失败：{}", short_error(&e.to_string())))?;
     let status = resp.status().as_u16();
     let body = resp.body_mut().read_to_string().unwrap_or_default();
     if status != 200 {
-        return Err(tf!("获取匿名令牌失败（HTTP {}）", status));
+        if status == 401 || status == 403 {
+            return Err(unauthorized_message(creds.is_some()));
+        }
+        return Err(tf!("获取仓库令牌失败（HTTP {}）", status));
     }
     let v: Value =
         serde_json::from_str(&body).map_err(|_| t("令牌响应不是合法 JSON").to_string())?;
@@ -441,6 +666,29 @@ mod tests {
         assert_eq!(m.get("realm").unwrap(), "https://auth.docker.io/token");
         assert_eq!(m.get("service").unwrap(), "registry.docker.io");
         assert_eq!(m.get("scope").unwrap(), "repository:library/nginx:pull");
+    }
+
+    #[test]
+    fn base64_roundtrip() {
+        for input in [b"".as_slice(), b"a", b"ab", b"abc", b"user:secret"] {
+            let encoded = b64_encode(input);
+            assert_eq!(b64_decode(&encoded).unwrap(), input);
+        }
+        assert_eq!(b64_encode(b"user:pass"), "dXNlcjpwYXNz");
+    }
+
+    #[test]
+    fn parse_auth_config_entries() {
+        let json = r#"{"auths":{"https://index.docker.io/v1/":{"auth":"dXNlcjpwYXNz"},"registry.example.com:5000":{"username":"u","password":"p"}}}"#;
+        let entries = parse_auth_file(json);
+        let map: HashMap<String, RegistryCreds> = entries.into_iter().collect();
+        assert_eq!(map.get("docker.io").unwrap().username, "user");
+        assert_eq!(map.get("docker.io").unwrap().password, "pass");
+        assert_eq!(map.get("registry.example.com:5000").unwrap().username, "u");
+        assert_eq!(
+            normalize_registry_key("https://index.docker.io/v1/"),
+            "docker.io"
+        );
     }
 
     #[test]

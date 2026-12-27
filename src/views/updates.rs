@@ -114,7 +114,7 @@ impl Whaler {
                     "02",
                     t("查询远程 Manifest"),
                     t(
-                        "并发访问标准 Registry v2 API（Docker Hub、GHCR、Quay、私有仓库等），自动完成匿名 Bearer 认证并读取最新摘要。",
+                        "并发访问标准 Registry v2 API（Docker Hub、GHCR、Quay、私有仓库等），自动完成 Bearer / Basic 认证并读取最新摘要；需要认证的仓库会复用 docker / podman login 保存在本机的凭据。",
                     ),
                 ),
                 (
