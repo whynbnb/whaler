@@ -860,6 +860,107 @@ impl Whaler {
         cx.notify();
     }
 
+    pub(crate) fn open_new_stack_modal(&mut self, cx: &mut Context<Self>) {
+        const DEFAULT_YAML: &str = "services:\n  web:\n    image: nginx:alpine\n    ports:\n      - \"8080:80\"\n    restart: unless-stopped\n";
+        self.open_stack_deploy_modal(None, DEFAULT_YAML, None, false, cx);
+    }
+
+    pub(crate) fn open_stack_deploy_modal(
+        &mut self,
+        project: Option<&str>,
+        yaml: &str,
+        write_file: Option<String>,
+        locked_project: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin_modal();
+        let project_input = self.make_input(
+            cx,
+            t("例如 myapp（字母、数字、- 与 _）"),
+            project.unwrap_or(""),
+            true,
+        );
+        let yaml_input = cx.new(|cx| {
+            TextInput::new(
+                cx,
+                "services:\n  web:\n    image: nginx:alpine",
+                yaml.to_string(),
+            )
+            .monospace(true)
+            .multiline(true)
+        });
+        self.modal = Modal::StackDeploy(StackDeployModal {
+            project: project_input.clone(),
+            yaml: yaml_input.clone(),
+            write_file,
+            locked_project,
+        });
+        self.track_modal_inputs(cx, &[project_input.clone(), yaml_input.clone()]);
+        if locked_project {
+            self.focus_input(&yaml_input, cx);
+        } else {
+            self.focus_input(&project_input, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn open_stack_edit_modal(
+        &mut self,
+        name: String,
+        file: std::path::PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        match std::fs::read_to_string(&file) {
+            Ok(text) => {
+                let path = file.to_string_lossy().to_string();
+                self.open_stack_deploy_modal(Some(&name), &text, Some(path), true, cx);
+            }
+            Err(e) => {
+                self.toast(
+                    ToastKind::Error,
+                    t("无法读取 Compose 文件"),
+                    tf!("{}：{}", file.display(), e),
+                    cx,
+                );
+            }
+        }
+    }
+
+    pub(crate) fn open_templates_modal(&mut self, cx: &mut Context<Self>) {
+        self.begin_modal();
+        self.modal = Modal::Templates(TemplatesModal);
+        cx.notify();
+    }
+
+    pub(crate) fn use_app_template(
+        &mut self,
+        template: crate::backend::templates::AppTemplate,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_stack_deploy_modal(Some(template.id), template.compose, None, false, cx);
+    }
+
+    pub(crate) fn ask_compose_down(
+        &mut self,
+        project: String,
+        file: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_confirm(
+            ConfirmModal {
+                title: tf!("移除应用栈 {}", project),
+                message: tf!(
+                    "将执行 compose down，停止并删除应用栈「{}」的容器和网络（命名数据卷会保留）。Compose 文件不会被删除。",
+                    project
+                ),
+                confirm_label: t("停止并移除").into(),
+                danger: true,
+                action: ConfirmAction::ComposeDown { project, file },
+            },
+            cx,
+        );
+    }
+
     pub(crate) fn open_build_image_modal(
         &mut self,
         prefill_tag: Option<&str>,
@@ -1387,6 +1488,52 @@ impl Whaler {
                     });
                 }
             }
+            Modal::StackDeploy(m) => {
+                let yaml = m.yaml.read(cx).value();
+                if yaml.trim().is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("Compose 内容不能为空"),
+                        t("请至少定义一个 services 服务"),
+                        cx,
+                    );
+                    self.focus_input(&m.yaml, cx);
+                    return;
+                }
+                let project = m.project.read(cx).value().trim().to_string();
+                let file_path = if let Some(path) = m.write_file.clone() {
+                    if let Err(e) = std::fs::write(&path, &yaml) {
+                        self.toast(
+                            ToastKind::Error,
+                            t("无法写入 Compose 文件"),
+                            format!("{}：{}", path, e),
+                            cx,
+                        );
+                        return;
+                    }
+                    path
+                } else {
+                    if let Err(e) = cfg::validate_stack_name(&project) {
+                        self.toast(ToastKind::Error, t("应用栈名称无效"), e, cx);
+                        self.focus_input(&m.project, cx);
+                        return;
+                    }
+                    match cfg::write_stack_file(&project, &yaml) {
+                        Ok(path) => path.to_string_lossy().to_string(),
+                        Err(e) => {
+                            self.toast(ToastKind::Error, t("无法保存 Compose 文件"), e, cx);
+                            return;
+                        }
+                    }
+                };
+                self.close_modal(cx);
+                let title = tf!("部署应用栈 {}", project);
+                let project_bg = project.clone();
+                self.run_task(title, cx, move |p| {
+                    engine::compose_up(p, &project_bg, &file_path)
+                });
+            }
+            Modal::Templates(_) => {}
             Modal::CommitContainer(m) => {
                 let reference = m.reference.read(cx).value().trim().to_string();
                 if reference.is_empty() {
@@ -1518,6 +1665,20 @@ impl Whaler {
             subtitle: t("连接本地或远程 Docker / Podman"),
             icon: "server",
             category: t("设置"),
+        });
+        items.push(PaletteItem {
+            id: "act:new-stack",
+            title: t("部署应用栈"),
+            subtitle: t("使用 Compose YAML 创建或更新多容器应用"),
+            icon: "boxes",
+            category: t("操作"),
+        });
+        items.push(PaletteItem {
+            id: "act:templates",
+            title: t("应用模板"),
+            subtitle: t("一键部署 Nginx、PostgreSQL、Redis、Gitea 等常用应用"),
+            icon: "package",
+            category: t("操作"),
         });
         items.push(PaletteItem {
             id: "act:settings",
@@ -1666,6 +1827,8 @@ impl Whaler {
                 }
             }
             "act:add-profile" => self.open_add_profile_modal(cx),
+            "act:new-stack" => self.open_new_stack_modal(cx),
+            "act:templates" => self.open_templates_modal(cx),
             "act:scan-updates" => {
                 self.navigate(Page::Updates, cx);
                 self.scan_updates(cx);
@@ -2468,6 +2631,10 @@ impl Whaler {
             }
             ConfirmAction::PullAllUpdates(refs) => {
                 self.pull_all_updates(refs, cx);
+            }
+            ConfirmAction::ComposeDown { project, file } => {
+                let title = tf!("移除应用栈 {}", project);
+                self.run_task(title, cx, move |p| engine::compose_down(p, &project, &file));
             }
         }
     }

@@ -2218,6 +2218,50 @@ pub fn exec_in_container(profile: &Profile, id: &str, command: &str) -> Result<S
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Compose stacks
+// ─────────────────────────────────────────────────────────────────────────────
+
+fn compose_args(project: &str, file: &str, tail: &[&str]) -> Vec<String> {
+    let mut args = vec![s("compose")];
+    let project = project.trim();
+    if !project.is_empty() {
+        args.push(s("-p"));
+        args.push(arg(project));
+    }
+    let file = file.trim();
+    if !file.is_empty() {
+        args.push(s("-f"));
+        args.push(arg(file));
+    }
+    args.extend(tail.iter().map(|a| s(*a)));
+    args
+}
+
+/// Create or update a Compose stack from a YAML file.
+pub fn compose_up(profile: &Profile, project: &str, file: &str) -> Result<String, String> {
+    let args = compose_args(project, file, &["up", "-d", "--remove-orphans"]);
+    let out = run_combined(profile, &args, None)?;
+    let tail = output_tail(&out, 5);
+    if tail.is_empty() {
+        Ok(tf!("应用栈 {} 已部署", project))
+    } else {
+        Ok(tf!("应用栈 {} 已部署\n{}", project, tail))
+    }
+}
+
+/// Stop and remove all containers and networks belonging to a Compose stack.
+pub fn compose_down(profile: &Profile, project: &str, file: &str) -> Result<String, String> {
+    let args = compose_args(project, file, &["down", "--remove-orphans"]);
+    let out = run_combined(profile, &args, None)?;
+    let tail = output_tail(&out, 4);
+    if tail.is_empty() {
+        Ok(tf!("应用栈 {} 已停止并移除", project))
+    } else {
+        Ok(tf!("应用栈 {} 已停止并移除\n{}", project, tail))
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Prune
 // ─────────────────────────────────────────────────────────────────────────────
 

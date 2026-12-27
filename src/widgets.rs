@@ -421,6 +421,27 @@ pub fn input_box(input: &Entity<TextInput>, mono: bool, height: f32) -> Div {
         .child(input.clone())
 }
 
+/// Scrollable multi-line code editor surface for YAML / JSON-style input.
+pub fn textarea_box(input: &Entity<TextInput>, height: f32) -> gpui::Stateful<Div> {
+    div()
+        .id("whaler-textarea")
+        .w_full()
+        .h(px(height))
+        .overflow_y_scroll()
+        .px(px(12.))
+        .py(px(9.))
+        .rounded(px(9.))
+        .bg(theme::surface2())
+        .border_1()
+        .border_color(theme::border())
+        .text_color(theme::text())
+        .font_family(theme::FONT_MONO)
+        .text_size(px(12.))
+        .line_height(px(18.))
+        .hover(|s| s.border_color(theme::border_hi()))
+        .child(input.clone())
+}
+
 pub fn labeled_field(
     label: impl Into<SharedString>,
     required: bool,

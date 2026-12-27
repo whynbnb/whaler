@@ -1,6 +1,8 @@
 use crate::app::*;
 use crate::assets::icon;
+use crate::backend::config as cfg;
 use crate::backend::models::*;
+use crate::backend::templates::app_templates;
 use crate::i18n::t;
 use crate::tf;
 use crate::theme;
@@ -224,6 +226,8 @@ impl Whaler {
             Modal::SaveImage(m) => self.render_save_image_modal(m, cx),
             Modal::LoadImage(m) => self.render_load_image_modal(m, cx),
             Modal::RegistryAuth(m) => self.render_registry_auth_modal(m, cx),
+            Modal::StackDeploy(m) => self.render_stack_deploy_modal(m, cx),
+            Modal::Templates(_) => self.render_templates_modal(cx),
             Modal::CommitContainer(m) => self.render_commit_container_modal(m, cx),
             Modal::ExportContainer(m) => self.render_export_container_modal(m, cx),
             Modal::Confirm(m) => self.render_confirm_modal(m, cx),
@@ -1347,6 +1351,311 @@ impl Whaler {
             "tag",
             theme::cyan(),
             500.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_stack_deploy_modal(&self, m: StackDeployModal, cx: &mut Context<Self>) -> AnyElement {
+        let project_value = m.project.read(cx).value().trim().to_string();
+        let path_display = m.write_file.clone().unwrap_or_else(|| {
+            let name = if project_value.is_empty() {
+                "myapp"
+            } else {
+                &project_value
+            };
+            cfg::stack_file(name).display().to_string()
+        });
+        let profile = self
+            .config
+            .active()
+            .cloned()
+            .unwrap_or_else(|| Profile::local(EngineKind::Docker));
+        let mut parts: Vec<String> = vec![profile.binary.clone()];
+        parts.extend(profile.exec_args());
+        for part in [
+            "compose",
+            "-p",
+            &shell_quote(if project_value.is_empty() {
+                "myapp"
+            } else {
+                &project_value
+            }),
+            "-f",
+            &shell_quote(&path_display),
+            "up",
+            "-d",
+            "--remove-orphans",
+        ] {
+            parts.push(part.to_string());
+        }
+        let preview = parts.join(" ");
+
+        let project_control: Div = if m.locked_project {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .w_full()
+                .h(px(38.))
+                .px(px(11.))
+                .rounded(px(9.))
+                .bg(theme::surface2().opacity(0.7))
+                .border_1()
+                .border_color(theme::border())
+                .font_family(theme::FONT_MONO)
+                .text_size(px(12.))
+                .text_color(theme::text())
+                .child(icon("lock").size(px(14.)).text_color(theme::faint()))
+                .child(project_value.clone())
+        } else {
+            input_box(&m.project, true, 38.)
+        };
+
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .w_full()
+                    .child(
+                        labeled_field(
+                            t("应用栈名称"),
+                            true,
+                            Some(if m.locked_project {
+                                t("项目名称已锁定")
+                            } else {
+                                t("用作 Compose 项目名与容器分组标签")
+                            }),
+                            project_control,
+                        )
+                        .flex_1()
+                        .min_w(px(0.)),
+                    )
+                    .child(
+                        labeled_field(
+                            t("配置文件位置"),
+                            false,
+                            Some(if m.write_file.is_some() {
+                                t("更新时写回原文件")
+                            } else {
+                                t("由 Whaler 管理")
+                            }),
+                            div()
+                                .flex()
+                                .items_center()
+                                .w_full()
+                                .h(px(38.))
+                                .px(px(11.))
+                                .rounded(px(9.))
+                                .bg(theme::surface2().opacity(0.7))
+                                .border_1()
+                                .border_color(theme::border())
+                                .font_family(theme::FONT_MONO)
+                                .text_size(px(11.))
+                                .text_color(theme::muted())
+                                .child(div().truncate().child(path_display.clone())),
+                        )
+                        .flex_1()
+                        .min_w(px(0.)),
+                    ),
+            )
+            .child(labeled_field(
+                t("compose.yaml 内容"),
+                true,
+                Some(t("Enter 换行 · Esc 取消 · 点击下方按钮部署")),
+                textarea_box(&m.yaml, 330.),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme::muted())
+                    .child(icon("terminal").size(px(14.)).text_color(theme::faint()))
+                    .child(t("部署命令预览")),
+            )
+            .child(code_block(preview, 11.0))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .p(px(11.))
+                    .rounded(px(10.))
+                    .bg(theme::blue_soft())
+                    .text_color(theme::blue())
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .child(icon("info").size(px(14.)).mt(px(2.)).text_color(theme::blue()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child(t(
+                                "部署会执行 compose up -d --remove-orphans：已有同名服务在配置变化时会被重建，配置中已删除的孤儿容器会被移除。命名数据卷默认保留。",
+                            )),
+                    ),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "stack-cancel",
+            "stack-submit",
+            if m.locked_project {
+                t("保存并部署")
+            } else {
+                t("部署应用栈")
+            },
+            Some("rocket"),
+            false,
+            cx,
+        );
+        modal_shell(
+            if m.locked_project {
+                t("更新应用栈配置")
+            } else {
+                t("部署应用栈")
+            },
+            t("编辑 Compose YAML 并交给 docker compose / podman compose 部署"),
+            "boxes",
+            theme::purple(),
+            860.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_templates_modal(&self, cx: &mut Context<Self>) -> AnyElement {
+        let templates = app_templates();
+        let mut grid = div().flex().flex_wrap().gap(px(10.)).w_full();
+        for tmpl in templates {
+            let tpl = tmpl;
+            let name = t(tpl.name);
+            let desc = t(tpl.description);
+            let category = t(tpl.category);
+            grid = grid.child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(9.))
+                    .w(px(374.))
+                    .p(px(14.))
+                    .rounded(px(12.))
+                    .bg(theme::surface2())
+                    .border_1()
+                    .border_color(theme::border())
+                    .hover(|s| s.border_color(theme::border_hi()))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .flex_none()
+                                    .size(px(36.))
+                                    .rounded(px(10.))
+                                    .bg(theme::purple_soft())
+                                    .text_color(theme::purple())
+                                    .child(icon(tpl.icon).size(px(18.))),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .gap(px(2.))
+                                    .child(
+                                        div()
+                                            .text_size(px(13.))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(theme::text())
+                                            .truncate()
+                                            .child(name),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(10.5))
+                                            .font_family(theme::FONT_MONO)
+                                            .text_color(theme::faint())
+                                            .truncate()
+                                            .child(format!("project: {}", tpl.id)),
+                                    ),
+                            )
+                            .child(pill(category, theme::purple(), theme::purple_soft())),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .line_height(px(18.))
+                            .text_color(theme::muted())
+                            .child(desc),
+                    )
+                    .child(
+                        div().flex().items_center().justify_end().child(
+                            btn_secondary_sm(
+                                format!("template-use-{}", tpl.id),
+                                Some("rocket"),
+                                t("使用模板"),
+                            )
+                            .on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.use_app_template(tpl, cx);
+                                },
+                            )),
+                        ),
+                    ),
+            );
+        }
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(11.))
+            .w_full()
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::muted())
+                    .child(t(
+                        "选择模板后会在编辑器中预填 Compose YAML，可调整端口、密码与卷后再部署；模板不包含任何付费或功能限制。",
+                    )),
+            )
+            .child(grid)
+            .into_any_element();
+        let footer = div()
+            .flex()
+            .items_center()
+            .justify_end()
+            .gap(px(8.))
+            .px(px(22.))
+            .py(px(15.))
+            .border_t_1()
+            .border_color(theme::border())
+            .child(
+                btn_ghost("templates-close", None, t("关闭"))
+                    .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+            )
+            .into_any_element();
+        modal_shell(
+            t("应用模板"),
+            t("常用自托管应用的 Compose 模板，一键预填并部署"),
+            "package",
+            theme::purple(),
+            840.,
             body,
             footer,
             cx,

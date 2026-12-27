@@ -1,5 +1,6 @@
 use crate::app::*;
 use crate::assets::icon;
+use crate::backend::config as cfg;
 use crate::backend::models::{Container, format_bytes};
 use crate::i18n::t;
 use crate::tf;
@@ -13,6 +14,18 @@ pub(crate) struct StackGroup {
     pub containers: Vec<Container>,
     pub working_dir: String,
     pub config_files: String,
+}
+
+impl StackGroup {
+    /// Locate an editable Compose file from engine labels, falling back to the
+    /// file Whaler itself manages for this project.
+    pub(crate) fn compose_file(&self) -> Option<std::path::PathBuf> {
+        if let Some(path) = cfg::resolve_compose_file(&self.config_files, &self.working_dir) {
+            return Some(path);
+        }
+        let managed = cfg::stack_file(&self.name);
+        managed.is_file().then_some(managed)
+    }
 }
 
 pub(crate) fn stack_names(containers: &[Container]) -> Vec<String> {
@@ -139,6 +152,25 @@ impl Whaler {
                 .child(
                     div()
                         .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .mb(px(14.))
+                        .child(
+                            btn_primary("stacks-empty-new", Some("plus"), t("部署应用栈"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_new_stack_modal(cx)
+                                })),
+                        )
+                        .child(
+                            btn_secondary("stacks-empty-templates", Some("package"), t("应用模板"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_templates_modal(cx)
+                                })),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex()
                         .flex_col()
                         .gap(px(7.))
                         .w(px(560.))
@@ -221,6 +253,32 @@ impl Whaler {
                         this.do_bulk_action(ids_restart.clone(), "restart", false, cx);
                     })),
                 );
+                if let Some(file) = stack.compose_file() {
+                    let name_edit = stack.name.clone();
+                    let file_edit = file.clone();
+                    buttons = buttons.child(
+                        btn_secondary_sm(
+                            format!("stack-edit-{si}"),
+                            Some("file-text"),
+                            t("更新配置"),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_stack_edit_modal(name_edit.clone(), file_edit.clone(), cx);
+                        })),
+                    );
+                    let name_down = stack.name.clone();
+                    let file_str = file.to_string_lossy().to_string();
+                    buttons = buttons.child(
+                        btn_danger_ghost_sm(
+                            format!("stack-down-{si}"),
+                            Some("trash-2"),
+                            t("停止并移除"),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.ask_compose_down(name_down.clone(), file_str.clone(), cx);
+                        })),
+                    );
+                }
 
                 let header_left = div()
                     .flex()

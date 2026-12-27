@@ -634,6 +634,18 @@ impl Whaler {
                         .into_any_element(),
                 );
             }
+            Page::Stacks => {
+                out.push(
+                    btn_primary("tb-stack-deploy", Some("plus"), t("部署应用栈"))
+                        .on_click(cx.listener(|this, _, _, cx| this.open_new_stack_modal(cx)))
+                        .into_any_element(),
+                );
+                out.push(
+                    btn_secondary("tb-templates", Some("package"), t("应用模板"))
+                        .on_click(cx.listener(|this, _, _, cx| this.open_templates_modal(cx)))
+                        .into_any_element(),
+                );
+            }
             Page::Volumes => {
                 out.push(
                     btn_primary("tb-new-volume", Some("plus"), t("新建数据卷"))

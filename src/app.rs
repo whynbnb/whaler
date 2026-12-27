@@ -487,6 +487,17 @@ pub struct TagImageModal {
 }
 
 #[derive(Clone)]
+pub struct StackDeployModal {
+    pub project: Entity<TextInput>,
+    pub yaml: Entity<TextInput>,
+    pub write_file: Option<String>,
+    pub locked_project: bool,
+}
+
+#[derive(Clone)]
+pub struct TemplatesModal;
+
+#[derive(Clone)]
 pub struct BuildImageModal {
     pub context: Entity<TextInput>,
     pub dockerfile: Entity<TextInput>,
@@ -557,6 +568,7 @@ pub enum ConfirmAction {
     Prune(Vec<PruneKind>),
     StopAll,
     PullAllUpdates(Vec<String>),
+    ComposeDown { project: String, file: String },
 }
 
 #[derive(Clone)]
@@ -582,6 +594,8 @@ pub enum Modal {
     SaveImage(SaveImageModal),
     LoadImage(LoadImageModal),
     RegistryAuth(RegistryAuthModal),
+    StackDeploy(StackDeployModal),
+    Templates(TemplatesModal),
     CommitContainer(CommitContainerModal),
     ExportContainer(ExportContainerModal),
     Confirm(ConfirmModal),

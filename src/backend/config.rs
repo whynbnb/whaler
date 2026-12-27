@@ -1,7 +1,7 @@
 use super::models::{AppConfig, EngineKind, Profile, RunSpec};
 use crate::tf;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub fn config_dir() -> PathBuf {
     dirs::config_dir()
@@ -11,6 +11,71 @@ pub fn config_dir() -> PathBuf {
 
 pub fn config_path() -> PathBuf {
     config_dir().join("config.json")
+}
+
+/// Directory containing Compose stacks created and managed by Whaler.
+pub fn stacks_dir() -> PathBuf {
+    config_dir().join("stacks")
+}
+
+/// Managed Compose file for a project created from Whaler.
+pub fn stack_file(project: &str) -> PathBuf {
+    stacks_dir().join(project).join("compose.yaml")
+}
+
+/// Validate a Compose project name (letters, digits, `-` and `_`, starting alphanumeric).
+pub fn validate_stack_name(project: &str) -> Result<(), String> {
+    let name = project.trim();
+    if name.is_empty() {
+        return Err(tf!("请填写应用栈名称"));
+    }
+    if name.len() > 63 {
+        return Err(tf!("应用栈名称不能超过 63 个字符"));
+    }
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return Err(tf!("请填写应用栈名称"));
+    };
+    if !first.is_ascii_alphanumeric()
+        || !name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err(tf!(
+            "应用栈名称只能包含字母、数字、连字符和下划线，且必须以字母或数字开头"
+        ));
+    }
+    Ok(())
+}
+
+/// Write a Compose YAML file under the managed stacks directory.
+pub fn write_stack_file(project: &str, yaml: &str) -> Result<PathBuf, String> {
+    validate_stack_name(project)?;
+    let dir = stacks_dir().join(project.trim());
+    fs::create_dir_all(&dir).map_err(|e| tf!("无法创建应用栈目录 {}：{}", dir.display(), e))?;
+    let path = dir.join("compose.yaml");
+    fs::write(&path, yaml).map_err(|e| tf!("无法写入 Compose 文件：{}", e))?;
+    Ok(path)
+}
+
+/// Resolve the first existing Compose config file from engine labels.
+pub fn resolve_compose_file(config_files: &str, working_dir: &str) -> Option<PathBuf> {
+    for raw in config_files.split(',') {
+        let raw = raw.trim();
+        if raw.is_empty() {
+            continue;
+        }
+        let path = Path::new(raw);
+        let full = if path.is_absolute() {
+            path.to_path_buf()
+        } else {
+            Path::new(working_dir).join(path)
+        };
+        if full.is_file() {
+            return Some(full);
+        }
+    }
+    None
 }
 
 pub fn load_config() -> AppConfig {

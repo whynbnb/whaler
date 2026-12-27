@@ -23,6 +23,7 @@ static EN: &[(&str, &str)] = &[
     ("BuildKit / Buildah 缓存", "BuildKit / Buildah cache"),
     ("CPU 使用率", "CPU usage"),
     ("CPU 限制", "CPU limit"),
+    ("Compose 内容不能为空", "Compose content cannot be empty"),
     (
         "Compose 应用栈、Podman Pod、数据卷、网络与磁盘占用清理中心",
         "Compose stacks, Podman pods, volumes, networks, and a disk-usage cleanup center",
@@ -49,6 +50,10 @@ static EN: &[(&str, &str)] = &[
         "Dockerfile (optional, relative to context)",
     ),
     ("Enter 快速启动 · 引擎 {}", "Enter to run · Engine {}"),
+    (
+        "Enter 换行 · Esc 取消 · 点击下方按钮部署",
+        "Enter for newline · Esc to cancel · click the button below to deploy",
+    ),
     ("Infra 容器", "Infra container"),
     (
         "KEY=VALUE，逗号分隔（可选）",
@@ -57,6 +62,10 @@ static EN: &[(&str, &str)] = &[
     (
         "Linux（已验证） · macOS / Windows（代码支持）",
         "Linux (verified) · macOS / Windows (code support)",
+    ),
+    (
+        "MySQL 数据库，默认 root 密码 whaler，映射 3306 → 3306",
+        "MySQL database, default root password whaler, maps 3306 → 3306",
     ),
     ("Nginx 静态站点", "Nginx static site"),
     ("PID / IPC 模式", "PID / IPC mode"),
@@ -114,6 +123,11 @@ static EN: &[(&str, &str)] = &[
         "Whaler 通过官方 CLI 同时兼容 Docker 与 Podman；可配置多个连接并在侧边栏一键切换",
         "Whaler uses the official CLIs to support Docker and Podman; configure multiple connections and switch from the sidebar",
     ),
+    (
+        "WordPress + MySQL 博客站点，默认映射 8080 → 80",
+        "WordPress + MySQL blog site, maps 8080 → 80 by default",
+    ),
+    ("compose.yaml 内容", "compose.yaml content"),
     ("docker CLI · 支持 Compose", "docker CLI · supports Compose"),
     (
         "docker 或 /usr/local/bin/podman",
@@ -194,6 +208,10 @@ static EN: &[(&str, &str)] = &[
     ("••••••••（已隐藏）", "•••••••• (hidden)"),
     ("、", ", "),
     ("一切尽在掌握，{}", "Everything under control, {}"),
+    (
+        "一键部署 Nginx、PostgreSQL、Redis、Gitea 等常用应用",
+        "One-click deploy for Nginx, PostgreSQL, Redis, Gitea, and more",
+    ),
     (
         "上次检查：{} · 只读对比本地与远程仓库摘要，不会修改本地镜像",
         "Last checked: {} · read-only digest comparison; local images are never modified",
@@ -317,6 +335,10 @@ static EN: &[(&str, &str)] = &[
     ("作者", "Author"),
     ("使用", "Use"),
     (
+        "使用 Compose YAML 创建或更新多容器应用",
+        "Create or update a multi-container app from Compose YAML",
+    ),
+    (
         "使用 Docker / Podman CLI 从 Dockerfile 构建本地镜像",
         "Build a local image from a Dockerfile using the Docker / Podman CLI",
     ),
@@ -345,6 +367,7 @@ static EN: &[(&str, &str)] = &[
         "使用引擎 export 命令把容器文件系统导出为 tar 归档；挂载卷中的数据不包含在内。相对路径会相对于 Whaler 的当前工作目录。",
         "Uses the engine export command to write the container filesystem as a tar archive; mounted volume data is not included. Relative paths resolve against Whaler's working directory.",
     ),
+    ("使用模板", "Use template"),
     (
         "例如 . 或 /home/user/app",
         "for example . or /home/user/app",
@@ -366,6 +389,10 @@ static EN: &[(&str, &str)] = &[
     ),
     ("例如 myapp:snapshot", "for example myapp:snapshot"),
     ("例如 myapp:v1.2", "e.g. myapp:v1.2"),
+    (
+        "例如 myapp（字母、数字、- 与 _）",
+        "for example myapp (letters, digits, - and _)",
+    ),
     ("例如 nginx:alpine", "e.g. nginx:alpine"),
     (
         "例如 nginx:alpine 或 ghcr.io/owner/app:1.2",
@@ -384,6 +411,7 @@ static EN: &[(&str, &str)] = &[
     ("供应链", "Supply chain"),
     ("保存 tar", "Save tar"),
     ("保存为启动模板", "Save as launch template"),
+    ("保存并部署", "Save and deploy"),
     ("保存路径", "Save path"),
     ("保存镜像为 tar", "Save image as tar"),
     ("保存镜像到 {}", "Save images to {}"),
@@ -391,6 +419,7 @@ static EN: &[(&str, &str)] = &[
     ("停止", "Stop"),
     ("停止全部", "Stop all"),
     ("停止全部容器", "Stop all containers"),
+    ("停止并移除", "Stop and remove"),
     ("健康", "Healthy"),
     ("健康检查: {}", "Health check: {}"),
     (
@@ -431,6 +460,10 @@ static EN: &[(&str, &str)] = &[
     ("共享宿主机网络命名空间", "Shares host network namespace"),
     ("关于", "About"),
     ("关于 Whaler", "About Whaler"),
+    (
+        "关系型数据库，持久化数据卷，默认映射 5432 → 5432",
+        "Relational database with a persistent volume, maps 5432 → 5432 by default",
+    ),
     ("关闭", "Close"),
     ("关闭浮层", "Close overlay"),
     ("其中自定义网络 {} 个", "Custom networks: {}"),
@@ -438,6 +471,10 @@ static EN: &[(&str, &str)] = &[
     ("内存", "Memory"),
     ("内存 {} · CPU {} 核", "Memory {} · CPU {} cores"),
     ("内存使用", "Memory usage"),
+    (
+        "内存键值数据库与缓存，默认映射 6379 → 6379",
+        "In-memory key-value store and cache, maps 6379 → 6379 by default",
+    ),
     ("内存限制", "Memory limit"),
     ("内核", "Kernel"),
     ("内置", "Built-in"),
@@ -729,6 +766,10 @@ static EN: &[(&str, &str)] = &[
     ),
     ("容器概览", "Container overview"),
     (
+        "容器管理界面，映射 9443 与 8000，挂载 Docker 套接字",
+        "Container management UI, maps 9443 and 8000, mounts the Docker socket",
+    ),
+    (
         "容器网络、子网与网关配置",
         "Container networks, subnets, and gateways",
     ),
@@ -811,6 +852,10 @@ static EN: &[(&str, &str)] = &[
         "Force-remove: {}{}. Unpersisted data will be lost; this cannot be undone.",
     ),
     (
+        "将执行 compose down，停止并删除应用栈「{}」的容器和网络（命名数据卷会保留）。Compose 文件不会被删除。",
+        "Runs compose down to stop and remove containers and networks for stack \"{}\" (named volumes are kept). The Compose file is not deleted.",
+    ),
+    (
         "将本地镜像导出为 tar 归档文件",
         "Export a local image as a tar archive",
     ),
@@ -838,6 +883,7 @@ static EN: &[(&str, &str)] = &[
     ("工作区", "Workspace"),
     ("工作台", "Dashboard"),
     ("工作目录", "Working dir"),
+    ("工具", "Tools"),
     ("已从 {} 加载镜像", "Loaded image from {}"),
     ("已保存启动模板", "Launch template saved"),
     ("已停止", "Stopped"),
@@ -891,12 +937,35 @@ static EN: &[(&str, &str)] = &[
     ("已重启", "Restarted"),
     ("帮助", "Help"),
     (
+        "常用自托管应用的 Compose 模板，一键预填并部署",
+        "Compose templates for common self-hosted apps, pre-filled and ready to deploy",
+    ),
+    (
         "并发访问标准 Registry v2 API（Docker Hub、GHCR、Quay、私有仓库等），自动完成匿名 Bearer 认证并读取最新摘要。",
         "Concurrently query standard Registry v2 APIs (Docker Hub, GHCR, Quay, private registries, etc.), handling anonymous Bearer auth and reading the latest digest.",
     ),
     ("应用图标与插画", "App icon and artwork"),
     ("应用标识", "Application ID"),
     ("应用栈", "Stacks"),
+    ("应用栈 {} 已停止并移除", "Stack {} stopped and removed"),
+    (
+        "应用栈 {} 已停止并移除\n{}",
+        "Stack {} stopped and removed\n{}",
+    ),
+    ("应用栈 {} 已部署", "Stack {} deployed"),
+    ("应用栈 {} 已部署\n{}", "Stack {} deployed\n{}"),
+    ("应用栈名称", "Stack name"),
+    (
+        "应用栈名称不能超过 63 个字符",
+        "Stack name must be 63 characters or fewer",
+    ),
+    (
+        "应用栈名称只能包含字母、数字、连字符和下划线，且必须以字母或数字开头",
+        "Stack name may only contain letters, digits, hyphens, and underscores, and must start with a letter or digit",
+    ),
+    ("应用栈名称无效", "Invalid stack name"),
+    ("应用模板", "App templates"),
+    ("开发", "Development"),
     ("开始安全巡检", "Start security audit"),
     ("开始拉取", "Start pull"),
     ("开始推送", "Start push"),
@@ -1133,6 +1202,11 @@ static EN: &[(&str, &str)] = &[
     ),
     ("数据卷详情", "Volume details"),
     ("数据卷：{}", "Volumes: {}"),
+    ("数据库", "Database"),
+    (
+        "文档数据库，默认用户名/密码 whaler，映射 27017 → 27017",
+        "Document database, default user/password whaler, maps 27017 → 27017",
+    ),
     ("新建数据卷", "New volume"),
     ("新建模板", "New template"),
     ("新建网络", "New network"),
@@ -1140,7 +1214,14 @@ static EN: &[(&str, &str)] = &[
     ("新的镜像标签", "New image tag"),
     ("新镜像名称", "New image name"),
     ("无异常退出记录", "No abnormal exit recorded"),
+    ("无法保存 Compose 文件", "Cannot save Compose file"),
+    ("无法写入 Compose 文件", "Cannot write Compose file"),
+    ("无法写入 Compose 文件：{}", "Cannot write Compose file: {}"),
     ("无法写入配置：{}", "Cannot write config: {}"),
+    (
+        "无法创建应用栈目录 {}：{}",
+        "Cannot create stack directory {}: {}",
+    ),
     (
         "无法创建配置目录 {}：{}",
         "Cannot create config directory {}: {}",
@@ -1163,6 +1244,7 @@ static EN: &[(&str, &str)] = &[
         "Cannot parse `podman info` output",
     ),
     ("无法解析镜像引用", "Cannot parse image reference"),
+    ("无法读取 Compose 文件", "Cannot read Compose file"),
     ("无法跟随日志", "Cannot follow logs"),
     ("无法连接到 {}", "Cannot connect to {}"),
     ("无直接空间统计", "No direct space estimate"),
@@ -1190,6 +1272,12 @@ static EN: &[(&str, &str)] = &[
         "Changes apply immediately and are saved to the config file",
     ),
     ("更新中心", "Update center"),
+    ("更新应用栈配置", "Update stack config"),
+    (
+        "更新时写回原文件",
+        "Writes back to the original file on update",
+    ),
+    ("更新配置", "Update config"),
     ("更新雷达", "Update radar"),
     ("更新雷达 · {} 个可更新", "Update radar · {} available"),
     ("更新雷达正在扫描", "Update radar is scanning"),
@@ -1435,6 +1523,10 @@ static EN: &[(&str, &str)] = &[
         "Lifecycle management, live logs, and in-container terminal",
     ),
     ("用于区分多个引擎", "Used to tell multiple engines apart"),
+    (
+        "用作 Compose 项目名与容器分组标签",
+        "Used as the Compose project name and container grouping label",
+    ),
     ("用户名", "Username"),
     (
         "用户名会明文传输给仓库用于登录",
@@ -1445,6 +1537,7 @@ static EN: &[(&str, &str)] = &[
         "由 Vibe Coding 而成（DeepSeek V4.1 Flash 1214 / OpenCode / HITL）",
         "Vibe-coded with DeepSeek V4.1 Flash 1214 / OpenCode / HITL",
     ),
+    ("由 Whaler 管理", "Managed by Whaler"),
     ("界面主题", "Interface theme"),
     ("界面框架", "UI framework"),
     ("界面语言", "Interface language"),
@@ -1545,6 +1638,7 @@ static EN: &[(&str, &str)] = &[
         "移除 --privileged，仅按需添加必要的 --cap-add 与设备映射。",
         "Remove --privileged and add only the required --cap-add capabilities and device mappings.",
     ),
+    ("移除应用栈 {}", "Remove stack {}"),
     ("稳定性", "Reliability"),
     (
         "立即重新获取容器、镜像与资源统计",
@@ -1573,6 +1667,10 @@ static EN: &[(&str, &str)] = &[
     ("终端", "Terminal"),
     ("统一发布端口", "Unified port publishing"),
     ("编排与资源管理", "Stacks and resource management"),
+    (
+        "编辑 Compose YAML 并交给 docker compose / podman compose 部署",
+        "Edit Compose YAML and deploy through docker compose / podman compose",
+    ),
     ("网关", "Gateway"),
     ("网关 GATEWAY", "GATEWAY"),
     ("网络", "Networks"),
@@ -1585,6 +1683,10 @@ static EN: &[(&str, &str)] = &[
     ("网络详情", "Network details"),
     ("网络错误：{}", "Network error: {}"),
     ("网络：{}", "Networks: {}"),
+    (
+        "网页文件管理器，默认映射 8081 → 80",
+        "Web file manager, maps 8081 → 80 by default",
+    ),
     (
         "自动刷新已关闭 · 使用 Ctrl R 手动刷新",
         "Auto-refresh is off · press Ctrl R to refresh manually",
@@ -1606,6 +1708,14 @@ static EN: &[(&str, &str)] = &[
     (
         "自定义 docker.exe / podman.exe 的完整路径",
         "Full path to a custom docker.exe / podman.exe",
+    ),
+    (
+        "自托管 Git 服务，Web 3000、SSH 2222",
+        "Self-hosted Git service, web 3000 and SSH 2222",
+    ),
+    (
+        "自托管可用性监控，默认映射 3001 → 3001",
+        "Self-hosted uptime monitoring, maps 3001 → 3001 by default",
     ),
     (
         "自托管监控 · 3001 → 3001",
@@ -1667,6 +1777,7 @@ static EN: &[(&str, &str)] = &[
         "Enter a host file path for the export",
     ),
     ("请填写导出路径", "Enter an export path"),
+    ("请填写应用栈名称", "Enter a stack name"),
     ("请填写数据卷名称", "Enter a volume name"),
     ("请填写新镜像名称", "Enter a new image name"),
     (
@@ -1702,6 +1813,10 @@ static EN: &[(&str, &str)] = &[
         "请至少填写一个镜像引用",
         "Enter at least one image reference",
     ),
+    (
+        "请至少定义一个 services 服务",
+        "Define at least one service under services",
+    ),
     ("请输入新的容器名称", "Enter a new container name"),
     ("请输入新的镜像标签", "Enter a new image tag"),
     ("请输入要执行的命令", "Enter a command to run"),
@@ -1727,6 +1842,10 @@ static EN: &[(&str, &str)] = &[
         "Follow-system / Dark / Light themes, and Follow-system / Simplified Chinese / English UI",
     ),
     ("跳转", "Navigate"),
+    (
+        "轻量 Web 服务器与反向代理，默认映射 8080 → 80",
+        "Lightweight web server and reverse proxy, maps 8080 → 80 by default",
+    ),
     (
         "输入命令后回车执行，例如 uname -a",
         "Type a command and press Enter, e.g. uname -a",
@@ -1825,6 +1944,10 @@ static EN: &[(&str, &str)] = &[
         "Good for reading files, environment variables, network, and process info. For an interactive shell, copy the exec command above and run it in a local terminal.",
     ),
     ("选择", "Select"),
+    (
+        "选择模板后会在编辑器中预填 Compose YAML，可调整端口、密码与卷后再部署；模板不包含任何付费或功能限制。",
+        "Selecting a template pre-fills Compose YAML in the editor; adjust ports, passwords, and volumes before deploying. Templates have no paid or feature restrictions.",
+    ),
     ("选择要清理的资源", "Choose resources to clean up"),
     ("逗号分隔 · KEY=VALUE", "Comma-separated · KEY=VALUE"),
     ("逗号分隔 · 宿主机:容器", "Comma-separated · host:container"),
@@ -1853,9 +1976,17 @@ static EN: &[(&str, &str)] = &[
         "Follow least privilege: keep only capabilities the container needs and consider --cap-drop=ALL.",
     ),
     ("部分运行", "Partially running"),
+    (
+        "部署会执行 compose up -d --remove-orphans：已有同名服务在配置变化时会被重建，配置中已删除的孤儿容器会被移除。命名数据卷默认保留。",
+        "Deployment runs compose up -d --remove-orphans: existing services are recreated when their config changes, orphan containers removed from the file are deleted, and named volumes are kept by default.",
+    ),
+    ("部署命令预览", "Deploy command preview"),
+    ("部署应用栈", "Deploy stack"),
+    ("部署应用栈 {}", "Deploy stack {}"),
     ("配置", "Config"),
     ("配置与数据", "Configuration and data"),
     ("配置保存失败", "Failed to save configuration"),
+    ("配置文件位置", "Config file location"),
     (
         "配置文件解析失败，使用默认配置：{}",
         "Failed to parse config, using defaults: {}",
@@ -1926,6 +2057,7 @@ static EN: &[(&str, &str)] = &[
         "Static log snapshot: click \"Follow live\" to keep receiving new logs",
     ),
     ("非交互式命令", "Non-interactive commands"),
+    ("项目名称已锁定", "Project name is locked"),
     (
         "预计可回收空间 · 基于已选清理项",
         "Estimated reclaimable space · based on selected items",
