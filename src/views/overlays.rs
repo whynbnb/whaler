@@ -160,6 +160,7 @@ fn modal_shell(
 
     div()
         .id("modal-overlay")
+        .occlude()
         .absolute()
         .inset_0()
         .flex()
@@ -393,6 +394,7 @@ impl Whaler {
 
         div()
             .id("palette-overlay")
+            .occlude()
             .absolute()
             .inset_0()
             .flex()
@@ -2045,6 +2047,7 @@ impl Whaler {
 
         div()
             .id("drawer-overlay")
+            .occlude()
             .absolute()
             .inset_0()
             .flex()

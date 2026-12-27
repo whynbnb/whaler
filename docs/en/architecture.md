@@ -257,7 +257,7 @@ PullAllUpdates(Vec<String>)
    - `key_context("WhalerRoot")`, action listeners for `OpenPalette`, `RefreshEngine`, `CloseOverlay`;
    - relative positioning, full size, theme background/text/font, hidden overflow;
    - children in order: sidebar, main column (top bar + page), engine menu overlay (when open), drawer overlay (when present), Settings dialog overlay (when `settings_open`), About dialog overlay (when `about_open`), modal overlay (when present), toasts.
-5. Overlays use `absolute().inset_0()` and rely on document order for stacking. Panels stop click propagation so outside-click handlers on overlays only fire on the dimmed area.
+5. Overlays use `absolute().inset_0()` and rely on document order for stacking. Full-screen overlays call `.occlude()` so hitboxes behind them (including scrollable containers) no longer receive mouse/scroll events — scrolling the About dialog never scrolls the Settings dialog behind it, and scrolling Settings never scrolls the page. Panels stop click propagation so outside-click handlers on overlays only fire on the dimmed area.
 
 ### 5.2 Page dispatch
 

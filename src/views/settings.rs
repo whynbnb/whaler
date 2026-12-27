@@ -916,6 +916,7 @@ impl Whaler {
 
         div()
             .id("settings-overlay")
+            .occlude()
             .absolute()
             .inset_0()
             .flex()
