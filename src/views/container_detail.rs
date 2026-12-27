@@ -205,7 +205,6 @@ impl Whaler {
         let name_restart = name.clone();
         let id_rename = cid.clone();
         let name_rename = name.clone();
-        let _ = &id_rename;
         let id_copy = cid.clone();
         let id_del = cid.clone();
         let name_del = name.clone();

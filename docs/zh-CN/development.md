@@ -300,7 +300,7 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 ### Registry / 更新问题
 
 - **所有 Docker Hub 检查都超时：** 启动 Whaler 的进程环境无法访问 `registry-1.docker.io` / `auth.docker.io`。请为该环境配置网络或代理。
-- **GHCR 可用但私有镜像提示未授权：** 仅支持匿名令牌，不复用 `docker login` 的凭据。
+- **GHCR 可用但私有镜像提示未授权：** 更新雷达会复用标准 Docker/Podman 认证文件中的直接 `auths` 条目。请确认 `docker login` / `podman login` 确实为该仓库写入了 auth 条目（暂不支持 credential helper 与自定义代理），也可在镜像页使用“仓库登录”重新登录。
 - **触发限流：** 降低扫描频率；HTTP 429 会映射为限流提示。
 
 ### 测试问题

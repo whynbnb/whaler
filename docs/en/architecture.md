@@ -308,7 +308,7 @@ Supported behavior:
 - Visual styling comes from the wrapper (`input_box` sets font family, size, color); placeholder uses `theme::faint()`, selection uses a translucent accent, and the cursor is accent-colored and only drawn when focused.
 - `set_value` (needs `Window`), `set_value_silent` (no `Window`), and `set_placeholder` update content/placeholder programmatically (language switching refreshes persistent input placeholders).
 
-Limitations: single line only; no horizontal scrolling for text longer than the field (the shaped line is clipped by the element bounds); no undo/redo history; no word-wise cursor movement.
+Limitations: single-line values have no horizontal scrolling (the shaped line is clipped by the element bounds); `multiline(true)` renders one shaped line per `\n` with per-line cursor/selection mapping and Enter inserting a newline (used by the Compose YAML editor), but there is no syntax highlighting, line wrapping control, horizontal scrolling for very long lines, undo/redo, or word-wise cursor movement.
 
 Key bindings are registered in `main.rs` under the `"WhalerInput"` context, with both `cmd-*` and `ctrl-*` variants for editing shortcuts so Linux/Windows and macOS work identically. Global bindings (`cmd/ctrl-k`, `cmd/ctrl-r`) use no context; `Esc` maps to `CloseOverlay` in the `"WhalerRoot"` context when focus is not inside an input.
 
@@ -679,7 +679,7 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 
 ### 11.9 Supporting a new registry
 
-`parse_image_ref` and `fetch_remote_digest` already cover standard Registry v2 / OCI Distribution endpoints with anonymous Bearer auth. For a non-standard registry, extend `parse_image_ref` (host/port detection, scheme rules) and the Bearer token handling in `obtain_token`; add unit tests for reference parsing and, if network is available, an ignored live test.
+`parse_image_ref` and `fetch_remote_digest` cover standard Registry v2 / OCI Distribution endpoints with Bearer/Basic auth, reusing direct `auths` entries from Docker/Podman auth files when present. For a non-standard registry, extend `parse_image_ref` (host/port detection, scheme rules) and the challenge handling in `fetch_remote_digest_with`/`obtain_token`; add unit tests for reference parsing and auth-file parsing, and, if network is available, an ignored live test.
 
 ### 11.10 Add or change UI text (i18n)
 
@@ -702,5 +702,5 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 - **Polling streams via ticker:** simple and robust, with up to 300 ms latency on logs/events. A channel-driven foreground task could reduce latency at the cost of more complex cancellation.
 - **Global palette and source-string translation table:** theme colors are functions over a process-global `AtomicU8`, and translations are `t()`/`tf!` lookups into a static sorted table keyed by the Simplified Chinese source string. This keeps call sites terse and requires no key management, but assumes single-threaded rendering, requires every new user-visible string to be wrapped and added to the table, and cannot express plural rules or context-dependent variants of the same source string (distinct Chinese source strings are used where needed). Activity/toast entries and other eagerly generated in-memory strings are not retroactively retranslated on a language switch.
 - **In-memory derived data:** audit reports, update results, events, activity, and history are intentionally ephemeral. Persisting them would require schema/versioning and privacy decisions.
-- **Blocking HTTP with a small pool:** the registry scanner favors simplicity over advanced features (no caching, conditional requests, pagination, or authenticated private registries). These are natural next steps.
+- **Blocking HTTP with a small pool:** the registry scanner favors simplicity over advanced features (no caching, conditional requests, pagination, credential helpers, or proxy/mirror configuration). Direct auth-file credentials are supported; these remaining items are natural next steps.
 - **Testing mix:** pure logic is unit-tested and live engine smoke tests are opt-in; UI interaction testing is manual in v0.1.0, with a checklist in the [Development guide](development.md#5-manual-smoke-checklist).

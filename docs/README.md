@@ -6,13 +6,14 @@ This directory contains the complete, long-form documentation for **Whaler v0.1.
 
 | Language | Index | Contents |
 | --- | --- | --- |
-| **English** | [`en/README.md`](en/README.md) | User guide, security & update radar, architecture, development guide, roadmap |
-| **简体中文** | [`zh-CN/README.md`](zh-CN/README.md) | 用户指南、安全巡检与更新雷达、架构说明、开发指南、路线图 |
+| **English** | [`en/README.md`](en/README.md) | Comparison, user guide, security & update radar, architecture, development guide, roadmap |
+| **简体中文** | [`zh-CN/README.md`](zh-CN/README.md) | 竞品对比、用户指南、安全巡检与更新雷达、架构说明、开发指南、路线图 |
 
 ## Guides at a glance
 
 | Guide | English | 简体中文 | What it covers |
 | --- | --- | --- | --- |
+| Comparison | [comparison.md](en/comparison.md) | [comparison.md](zh-CN/comparison.md) | Capability matrix vs. Portainer CE, 1Panel, and DPanel; closed gaps and remaining non-goals |
 | User guide | [user-guide.md](en/user-guide.md) | [user-guide.md](zh-CN/user-guide.md) | Installation, first launch, every page and dialog, run form fields, limits, shortcuts, FAQ |
 | Security & update radar | [security-and-updates.md](en/security-and-updates.md) | [security-and-updates.md](zh-CN/security-and-updates.md) | Audit rule table with penalties, scoring, registry protocol, failure mapping, privacy |
 | Architecture | [architecture.md](en/architecture.md) | [architecture.md](zh-CN/architecture.md) | State model, rendering, async tasks, streams, CLI matrix, persistence, extension recipes |

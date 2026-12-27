@@ -38,7 +38,7 @@ Start with the **[User guide](user-guide.md)**:
 5. [Keyboard shortcuts](user-guide.md#18-keyboard-shortcuts) and [limits reference](user-guide.md#19-limits-and-behavior-reference)
 6. [FAQ and troubleshooting](user-guide.md#20-faq-and-troubleshooting)
 
-If you are evaluating the security and image-update features, read **[Security audit & update radar](security-and-updates.md)** — it documents every rule, penalty, grade threshold, Registry request, and failure mode.
+If you are evaluating the security and image-update features, read **[Security audit & update radar](security-and-updates.md)** — it documents every rule, penalty, grade threshold, Registry request, and failure mode. For a feature-by-feature comparison against Portainer CE, 1Panel, and DPanel, see **[Comparison](comparison.md)**.
 
 ### I want to understand how it works
 Read the **[Architecture guide](architecture.md)**:
@@ -67,6 +67,7 @@ Read the **[Development guide](development.md)**:
 | [security-and-updates.md](security-and-updates.md) | Deep dive on two differentiating features | How is the security score computed? What does each audit rule detect? How does the update radar talk to registries? Why did a check fail? |
 | [architecture.md](architecture.md) | Maintainer reference | How is state organized? How do background tasks, refreshes, streams, and overlays work? Which CLI commands run per operation? How do I extend Whaler? |
 | [development.md](development.md) | Contributor manual | How do I set up a dev environment? How do I run tests? How are icons/fonts embedded? What should I check before submitting? |
+| [comparison.md](comparison.md) | Competitive capability map | How does Whaler compare with Portainer CE, 1Panel, and DPanel? Which gaps were closed and which remain intentional non-goals? |
 | [roadmap.md](roadmap.md) | Scope and future | What is shipped? What is intentionally missing? What comes next? |
 
 ## App language note

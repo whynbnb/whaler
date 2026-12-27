@@ -41,7 +41,7 @@ It also summarizes Whaler’s own privacy and security posture. For a task-orien
   3. Run the offline rule engine on all successfully inspected details.
 - **Coverage errors:** if an inspect fails, the container is counted in `audit_errors` and skipped. The page shows an amber “N 个未检查” pill and a toast after the scan. If every inspect fails, the report is empty (score 100, grade A) with the error count visible; treat this as incomplete rather than clean.
 - **Loading behavior:** clicking **重新巡检** keeps the previous report visible with a “正在重新巡检…” banner and updates it when the scan finishes. Results are guarded by the active profile epoch, so switching engines discards in-flight results.
-- **Persistence:** reports live in memory only. Switching profiles clears the report. Automatic refreshes keep the report; the stale banner compares only container count and ids.
+- **Persistence and export:** reports live in memory only. Switching profiles clears the report. Automatic refreshes keep the report; the stale banner compares only container count and ids. The Security page can copy the full report as Markdown or JSON to the clipboard.
 - **Empty engine:** with zero containers, the report has score 100, grade A, no findings, and no containers.
 
 ## 2. Scoring and grading
@@ -259,18 +259,18 @@ Accept: application/vnd.oci.image.index.v1+json,
 
 Asking for index/list media types first allows registries to return the multi-architecture manifest list digest, which is normally the digest recorded in local `RepoDigests` / image listings.
 
-### 8.2 Handling `401` and Bearer tokens
+### 8.2 Handling `401` and registry credentials
+
+Whaler reads credentials saved locally by `docker login` / `podman login` from standard auth files (`$DOCKER_CONFIG/config.json`, `~/.docker/config.json`, `$REGISTRY_AUTH_FILE`, `$XDG_RUNTIME_DIR/containers/auth.json`, `$XDG_CONFIG_HOME/containers/auth.json`, `~/.config/containers/auth.json`). Direct `auths` entries with base64 `auth` or `username`/`password` are normalized by registry host; external credential helpers are not invoked.
 
 If the manifest request returns HTTP 401:
 
-1. Read the `WWW-Authenticate` response header and parse `Bearer realm="…",service="…",scope="…"[,account="…"]`. The parser handles quoted values and commas inside quotes.
-2. Build the token URL:
-   `{realm}?service={service}&scope={scope}` (plus `&account=…` if present).
-   If `scope` is missing from the challenge, Whaler falls back to `repository:{repository}:pull`.
-3. `GET` the token URL with `Accept: application/json`. The JSON body may contain `token` or `access_token`; either is accepted. An empty token or non-200 response is an error.
+1. Read the `WWW-Authenticate` response header. If it is a **Basic** challenge and credentials for the registry are available, retry the manifest request once with `Authorization: Basic {base64(username:password)}`.
+2. Otherwise parse `Bearer realm="…",service="…",scope="…"[,account="…"]` (quoted values and commas inside quotes are supported). Build the token URL `{realm}?service={service}&scope={scope}` (plus `&account=…` if present; fallback scope `repository:{repository}:pull`).
+3. `GET` the token URL with `Accept: application/json`, adding the Basic `Authorization` header when credentials exist. The JSON body may contain `token` or `access_token`; an empty token or non-200 response is an error.
 4. Retry the manifest request once with `Authorization: Bearer {token}`.
 
-Only one retry is performed. If the token endpoint fails, or the retried request is still not 200, the result is an `Error` with a mapped message. No credentials from `docker login`, `podman login`, `~/.docker/config.json`, or environment variables are read or sent; all authentication is anonymous.
+Only one retry is performed. If the token endpoint fails or the retried request is still not 200, the result is an `Error` with a mapped message. Without stored credentials the flow remains anonymous; registry login/logout can be managed from the Images page.
 
 ### 8.3 Reading the digest
 
@@ -283,10 +283,11 @@ check_image_update(image)
   ├─ is_dangling?            → LocalOnly
   ├─ parse_image_ref fails?  → Error
   ├─ no local digest?        → LocalOnly
-  └─ fetch_remote_digest
+  └─ fetch_remote_digest (with saved docker/podman credentials if present)
         ├─ GET manifest
         │     ├─ 200 → read Docker-Content-Digest
-        │     └─ 401 → token → GET manifest again → 200 / error
+        │     ├─ 401 Basic → retry with Basic → 200 / error
+        │     └─ 401 Bearer → token (with Basic if creds) → GET manifest again → 200 / error
         └─ compare digests (case-insensitive)
               equal   → UpToDate
               differ  → UpdateAvailable
@@ -318,13 +319,13 @@ check_image_update(image)
 | Transport error containing `dns`, `name or service not known`, or `failed to lookup` | `网络错误：域名解析失败，请检查网络或 DNS 设置` |
 | Transport error containing `connection refused` | `网络错误：连接被拒绝，仓库可能不可达` |
 | Other transport errors | `网络错误：<first line, truncated to 140 chars>` |
-| HTTP 401 or 403 on the manifest request | `未授权（私有仓库需要先登录）` |
+| HTTP 401 or 403 without/with invalid credentials | `未授权（私有仓库需要先登录）` / `未授权（私有仓库凭据无效或缺少权限）` |
 | HTTP 404 | `远程仓库不存在 {repository}:{tag}` |
 | HTTP 429 | `触发仓库速率限制，请稍后重试` |
 | HTTP 5xx | `远程仓库暂时不可用（HTTP {status}）` |
 | Other non-200 | `远程仓库返回 HTTP {status}` |
 | 200 without a valid `Docker-Content-Digest` | `远程仓库响应缺少 Docker-Content-Digest 摘要` |
-| Token endpoint non-200 | `获取匿名令牌失败（HTTP {status}）` |
+| Token endpoint non-200 | `获取仓库令牌失败（HTTP {status}）` |
 | Missing realm in `WWW-Authenticate` | `远程仓库要求认证，但未提供 Bearer 认证地址` |
 | Invalid token JSON / empty token | `令牌响应不是合法 JSON` / `远程仓库返回了空令牌` |
 
@@ -360,7 +361,7 @@ The update table shows each message under the status pill; long messages truncat
 
 - **Live verification:** in the development environment, GHCR lookups succeeded for `ghcr.io/dockur/windows:5.07` and reported `UpToDate` with matching digests. `registry::tests::live_registry_lookup` performs a live GHCR manifest lookup and is ignored by default.
 - **Docker Hub in the development network:** both `registry-1.docker.io` and `auth.docker.io` were unreachable from the sandbox, so Docker Hub images (`ubuntu:24.04`, `debian:trixie`, `openspeedtest/latest:latest`) reported timeouts in the radar. The URL construction and challenge flow are covered by unit tests and the same code path works against GHCR, but Docker Hub itself was not verified live in that network.
-- **Private registries:** anonymous access only. A private image will produce “未授权（私有仓库需要先登录）”; Whaler does not reuse engine login credentials.
+- **Private registries:** credentials saved in standard Docker/Podman auth files are reused for Bearer/Basic authentication. External credential helpers and Docker daemon mirror/proxy settings are not read, so private images may still report unauthorized when only a helper or custom proxy is configured.
 - **Rate limits:** Docker Hub and other registries may limit anonymous manifest requests (HTTP 429 mapping). There is no caching across scans, so repeated scans make new requests.
 - **Multi-arch digests:** some engines or image stores may record a platform-specific digest instead of the manifest-list digest; in that case a multi-arch tag can appear as “update available” even when the local platform image is current. Verify the reported local/remote digests before pulling.
 - **Registry compatibility:** standard Docker Registry HTTP API v2 / OCI Distribution registries are supported, including non-default ports and plain HTTP for loopback hosts. Proprietary registry APIs, mirror configuration from the Docker daemon, and credential helpers are out of scope.
@@ -375,10 +376,10 @@ The update table shows each message under the status pill; long messages truncat
 - **Container exec is intentional code execution:** the Terminal tab runs `/bin/sh -c` *inside the selected container* with the same privileges as `docker exec` / `podman exec`. It cannot run host commands, but a privileged or host-mounted container may expose host resources exactly as it would from a terminal.
 - **Raw inspect data stays local:** environment variables, labels, and inspect JSON are held in memory and rendered locally. Secret-like environment values are masked in the overview and never copied into audit findings, but they remain present in the raw Config tab and in the underlying data.
 - **Clipboard actions are explicit:** copying logs, JSON, commands, ids, or mountpoints happens only when you click the corresponding button.
-- **Registry traffic:** only HTTPS (or HTTP for loopback registries) requests to the image’s registry and its auth realm; no telemetry, analytics, or update checks for Whaler itself. The User-Agent contains the app name and version.
-- **Local configuration:** `config.json` stores profile names, CLI binary paths, global arguments, refresh interval, presets, theme, and language. Global arguments could contain sensitive SSH options or hostnames; the file is written with default user file permissions in the user’s config directory. No secrets manager integration exists in v0.1.0.
+- **Registry traffic:** only HTTPS (or HTTP for loopback registries) requests to the image’s registry and its auth realm; when stored credentials exist they are sent to that registry/auth realm for the manifest lookup. No telemetry, analytics, or update checks for Whaler itself. The User-Agent contains the app name and version.
+- **Local configuration:** `config.json` stores profile names, CLI binary paths, global arguments, refresh interval, presets, theme, language, and the notification toggle; `activity.json` stores the last 150 activity entries. Global arguments could contain sensitive SSH options or hostnames; files are written with default user file permissions in the user’s config directory. Passwords typed in the registry-login dialog are passed to the engine CLI via stdin and are never written to Whaler config. No secrets manager integration exists in v0.1.0.
 - **Process permissions:** Whaler has exactly the permissions of the user running it, including any Docker/Podman socket or remote credentials available to that user. Treat access to the Whaler desktop session as equivalent to access to those engines.
-- **Activity log:** in-memory only, can contain engine output (including paths or usernames); it is not written to disk.
+- **Activity log:** persisted locally to `activity.json` (up to 150 mutating-task entries) and can contain engine output (including paths or usernames); clear it from the drawer when needed.
 - **Supply chain:** embedded SVG icons, fonts, and Rust dependencies are compiled into the binary. The frontend does not load remote scripts or web content.
 
 ---

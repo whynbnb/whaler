@@ -41,7 +41,7 @@
   3. 对所有成功获取的详情运行离线规则引擎。
 - **失败处理：** inspect 失败的容器计入 `audit_errors` 并被跳过。页面显示琥珀色“N 个未检查”徽章，扫描结束后弹出 Toast。若全部 inspect 失败，则报告为空（100 分、A 级）但错误数量可见；应视为巡检不完整，而不是“干净”。
 - **加载行为：** 点击 **重新巡检** 时保留旧报告并显示“正在重新巡检…”提示，完成后更新。结果受当前引擎 epoch 保护，切换引擎会丢弃在途结果。
-- **持久化：** 报告仅保存在内存中；切换配置会清空。自动刷新不会清空报告；“过期”横幅只比较容器数量和 id。
+- **持久化与导出：** 报告仅保存在内存中；切换配置会清空。自动刷新不会清空报告；“过期”横幅只比较容器数量和 id。安全巡检页可把完整报告以 Markdown 或 JSON 复制到剪贴板。
 - **空引擎：** 没有任何容器时，报告为 100 分、A 级、无问题、无容器。
 
 ## 2. 评分与等级
@@ -259,16 +259,18 @@ Accept: application/vnd.oci.image.index.v1+json,
 
 优先请求 index / list 媒体类型，使仓库返回多架构 manifest list 摘要——这通常与本地 `RepoDigests` / 镜像列表中记录的摘要一致。
 
-### 8.2 处理 `401` 与 Bearer 令牌
+### 8.2 处理 `401` 与仓库凭据
+
+Whaler 会从标准认证文件读取 `docker login` / `podman login` 保存在本机的凭据（`$DOCKER_CONFIG/config.json`、`~/.docker/config.json`、`$REGISTRY_AUTH_FILE`、`$XDG_RUNTIME_DIR/containers/auth.json`、`$XDG_CONFIG_HOME/containers/auth.json`、`~/.config/containers/auth.json`）。直接包含 base64 `auth` 或 `username`/`password` 的 `auths` 条目会按仓库主机归一化；不会调用外部 credential helper。
 
 若 Manifest 请求返回 HTTP 401：
 
-1. 读取 `WWW-Authenticate` 响应头，解析 `Bearer realm="…",service="…",scope="…"[,account="…"]`。解析器支持引号值以及引号内的逗号。
-2. 构造令牌 URL：`{realm}?service={service}&scope={scope}`（若有 `account` 则追加 `&account=…`）。若质询中没有 `scope`，回退为 `repository:{repository}:pull`。
-3. 以 `Accept: application/json` GET 令牌 URL。JSON 响应可以是 `token` 或 `access_token`；空令牌或非 200 响应均视为错误。
+1. 读取 `WWW-Authenticate` 响应头。若是 **Basic** 质询且存在该仓库凭据，则携带 `Authorization: Basic {base64(username:password)}` 重试一次 Manifest 请求。
+2. 否则解析 `Bearer realm="…",service="…",scope="…"[,account="…"]`（支持引号值与引号内逗号），构造令牌 URL `{realm}?service={service}&scope={scope}`（若有 `account` 追加 `&account=…`；缺失 scope 时回退 `repository:{repository}:pull`）。
+3. 以 `Accept: application/json` GET 令牌 URL；有凭据时附加 Basic `Authorization` 头。JSON 响应可以是 `token` 或 `access_token`；空令牌或非 200 响应均视为错误。
 4. 携带 `Authorization: Bearer {token}` 重试一次 Manifest 请求。
 
-只会重试一次。令牌端点失败或重试后仍非 200 时，结果为 `Error` 并给出映射后的消息。Whaler **不会**读取或发送 `docker login`、`podman login`、`~/.docker/config.json` 或环境变量中的任何凭据；所有认证都是匿名的。
+只会重试一次。令牌端点失败或重试后仍非 200 时，结果为 `Error` 并给出映射后的消息。没有保存凭据时仍使用匿名流程；可在镜像页管理仓库登录/退出。
 
 ### 8.3 读取摘要
 
@@ -281,10 +283,11 @@ check_image_update(image)
   ├─ 悬空镜像？                → LocalOnly
   ├─ parse_image_ref 失败？    → Error
   ├─ 无本地摘要？              → LocalOnly
-  └─ fetch_remote_digest
+  └─ fetch_remote_digest（有保存的 docker/podman 凭据时自动携带）
         ├─ GET manifest
         │     ├─ 200 → 读取 Docker-Content-Digest
-        │     └─ 401 → 获取令牌 → 再次 GET manifest → 200 / 错误
+        │     ├─ 401 Basic → 携带 Basic 重试 → 200 / 错误
+        │     └─ 401 Bearer → 获取令牌（有凭据则带 Basic）→ 再次 GET manifest → 200 / 错误
         └─ 比较摘要（不区分大小写）
               相等 → UpToDate
               不同 → UpdateAvailable
@@ -316,13 +319,13 @@ check_image_update(image)
 | 传输错误包含 `dns`、`name or service not known` 或 `failed to lookup` | `网络错误：域名解析失败，请检查网络或 DNS 设置` |
 | 传输错误包含 `connection refused` | `网络错误：连接被拒绝，仓库可能不可达` |
 | 其他传输错误 | `网络错误：<首行，截断至 140 字符>` |
-| Manifest 请求返回 HTTP 401 或 403 | `未授权（私有仓库需要先登录）` |
+| Manifest 请求返回 HTTP 401 或 403（无凭据/凭据无效） | `未授权（私有仓库需要先登录）` / `未授权（私有仓库凭据无效或缺少权限）` |
 | HTTP 404 | `远程仓库不存在 {repository}:{tag}` |
 | HTTP 429 | `触发仓库速率限制，请稍后重试` |
 | HTTP 5xx | `远程仓库暂时不可用（HTTP {status}）` |
 | 其他非 200 | `远程仓库返回 HTTP {status}` |
 | 200 但缺少有效 `Docker-Content-Digest` | `远程仓库响应缺少 Docker-Content-Digest 摘要` |
-| 令牌端点非 200 | `获取匿名令牌失败（HTTP {status}）` |
+| 令牌端点非 200 | `获取仓库令牌失败（HTTP {status}）` |
 | `WWW-Authenticate` 缺少 realm | `远程仓库要求认证，但未提供 Bearer 认证地址` |
 | 令牌 JSON 无效 / 令牌为空 | `令牌响应不是合法 JSON` / `远程仓库返回了空令牌` |
 
@@ -358,7 +361,7 @@ check_image_update(image)
 
 - **实机验证：** 在开发环境中，`ghcr.io/dockur/windows:5.07` 的 GHCR 查询成功，摘要一致并报告 `UpToDate`。`registry::tests::live_registry_lookup` 会执行真实的 GHCR manifest 查询，默认被忽略。
 - **开发网络中的 Docker Hub：** 沙箱无法访问 `registry-1.docker.io` 与 `auth.docker.io`，因此 Docker Hub 镜像（`ubuntu:24.04`、`debian:trixie`、`openspeedtest/latest:latest`）在更新雷达中显示超时。URL 构造与 401 质询流程有单元测试覆盖，相同代码路径在 GHCR 上工作正常，但在该网络中未对 Docker Hub 本身做实机验证。
-- **私有仓库：** 仅支持匿名访问。私有镜像会得到“未授权（私有仓库需要先登录）”；Whaler 不复用引擎登录凭据。
+- **私有仓库：** 会复用标准 Docker/Podman 认证文件中保存的凭据进行 Bearer/Basic 认证。不会读取外部 credential helper 与 Docker 守护进程镜像源/代理配置，因此仅配置 helper 或自定义代理时仍可能报告未授权。
 - **限流：** Docker Hub 等仓库可能限制匿名 manifest 请求（HTTP 429 映射）。扫描之间没有缓存，重复扫描会产生新的请求。
 - **多架构摘要：** 部分引擎或镜像存储可能记录平台特定摘要，而不是 manifest list 摘要；此时多架构标签可能显示“有可用更新”，即使本地平台镜像已是最新。拉取前请核对界面给出的本地/远程摘要。
 - **仓库兼容性：** 支持标准 Docker Registry HTTP API v2 / OCI Distribution 仓库，包括非默认端口以及回环主机上的明文 HTTP。专有仓库 API、Docker 守护进程的镜像源配置与凭据助手不在支持范围。
@@ -373,10 +376,10 @@ check_image_update(image)
 - **容器 exec 是有意的代码执行功能：** 终端标签以选中容器的权限（等同 `docker exec` / `podman exec`）在容器内运行 `/bin/sh -c`。它不能直接执行宿主机命令，但特权容器或带宿主机挂载的容器可能暴露相应宿主机资源。
 - **原始 inspect 数据留在本地：** 环境变量、标签与 inspect JSON 仅保存在内存并在本地渲染。类似凭据的环境变量值会在概览中隐藏，也不会进入巡检发现，但在原始“配置”标签与底层数据中仍然存在。
 - **剪贴板操作均由用户触发：** 只有点击对应按钮时才会复制日志、JSON、命令、id 或挂载点。
-- **仓库流量：** 仅向镜像所在仓库及其认证地址发送 HTTPS（回环仓库为 HTTP）请求；没有遥测、统计或 Whaler 自身的更新检查。User-Agent 包含应用名称与版本。
-- **本地配置：** `config.json` 保存配置名称、CLI 路径、全局参数、刷新间隔、模板、主题与语言。全局参数可能包含敏感的 SSH 选项或主机名；文件以默认用户权限写入用户配置目录。v0.1.0 没有密钥管理集成。
+- **仓库流量：** 仅向镜像所在仓库及其认证地址发送 HTTPS（回环仓库为 HTTP）请求；存在保存的凭据时会随 manifest 查询发送给对应仓库/认证域。没有遥测、统计或 Whaler 自身的更新检查。User-Agent 包含应用名称与版本。
+- **本地配置：** `config.json` 保存配置名称、CLI 路径、全局参数、刷新间隔、模板、主题、语言与通知开关；`activity.json` 保存最近 150 条活动记录。全局参数可能包含敏感的 SSH 选项或主机名；文件以默认用户权限写入用户配置目录。仓库登录弹窗中输入的密码仅通过 stdin 传给引擎 CLI，绝不会写入 Whaler 配置。v0.1.0 没有密钥管理集成。
 - **进程权限：** Whaler 拥有的权限与运行它的用户完全一致，包括该用户可访问的 Docker/Podman socket 或远程凭据。请把能访问 Whaler 桌面会话视为能访问这些引擎。
-- **活动日志：** 仅在内存中，可能包含引擎输出（包括路径或用户名），不会写入磁盘。
+- **活动日志：** 持久化到本地 `activity.json`（最多 150 条变更任务记录），可能包含引擎输出（包括路径或用户名）；可在抽屉中清空。
 - **供应链：** 内嵌 SVG 图标、字体与 Rust 依赖全部编译进二进制；前端不加载远程脚本或网页内容。
 
 ---

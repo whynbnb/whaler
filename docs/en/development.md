@@ -300,7 +300,7 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 ### Registry/update issues
 
 - **All Docker Hub checks time out:** the app process itself cannot reach `registry-1.docker.io` / `auth.docker.io`. Configure network/proxy access for the environment that launches Whaler.
-- **GHCR works but a private image says unauthorized:** only anonymous tokens are supported; credentials from `docker login` are not reused.
+- **GHCR works but a private image says unauthorized:** the update radar reuses direct `auths` entries from standard Docker/Podman auth files. Check that `docker login` / `podman login` actually stored an auth entry for that registry (credential helpers and custom proxies are not supported), then try **仓库登录** on the Images page or re-login.
 - **Rate limiting:** reduce scan frequency; HTTP 429 is mapped to a rate-limit message.
 
 ### Test issues

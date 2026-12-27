@@ -18,9 +18,9 @@
 ## 为什么选择 Whaler
 
 - **双引擎，一个驾驶舱。** Docker 与 Podman 在输出格式、资源模型、Pod 支持和网络细节上存在差异。Whaler 将它们归一化到同一套界面，并支持在侧边栏随时切换引擎或远程连接。
-- **不止于增删改查。** Whaler 内置成体系的运维工具：Compose 应用栈视图、带回收估算的清理中心、带评分与加固建议的静态安全巡检、通过 Registry v2 manifest 摘要比较的镜像更新雷达，以及键盘优先的命令面板。
-- **本地优先、过程透明。** 所有引擎操作都通过官方 `docker` / `podman` CLI 执行，运行容器时实时生成等价命令预览。没有额外守护进程、没有遥测；除公共镜像仓库的摘要查询外，数据不会离开本机。
-- **为日常使用而设计。** GPU 渲染的 GPUI 界面、实时资源曲线、跟随模式日志、事件时间线、可保存的启动模板、活动历史与 Toast 提示，并提供默认跟随系统的深色（“深海夜色”）与浅色（“晨雾”）主题。
+- **不止于增删改查。** Whaler 内置成体系的运维工具：可部署/更新/查看日志/移除的 Compose 应用栈编辑器与应用模板、镜像构建/搜索/推送/保存/加载、数据卷备份/恢复、带回收估算的清理中心、带评分与加固建议的静态安全巡检、通过 Registry v2 manifest 摘要比较的镜像更新雷达（支持复用 CLI 登录凭据的私有仓库），以及键盘优先的命令面板。
+- **本地优先、过程透明。** 所有引擎操作都通过官方 `docker` / `podman` CLI 执行，运行容器时实时生成等价命令预览。没有额外守护进程、没有遥测；除镜像仓库摘要/搜索查询以及你主动触发的辅助镜像拉取外，数据不会离开本机。
+- **为日常使用而设计。** GPU 渲染的 GPUI 界面、实时资源曲线、单容器趋势图、跟随模式日志与应用栈日志、容器文件浏览、事件时间线、可选桌面通知、可保存的启动模板、持久化活动历史与 Toast 提示，并提供默认跟随系统的深色（“深海夜色”）与浅色（“晨雾”）主题。
 
 ## 功能概览
 
@@ -34,21 +34,22 @@
 
 ### 容器
 - 搜索、状态筛选、多选批量启动 / 停止 / 重启 / 删除，展示实时 CPU / 内存、端口映射与 Compose 项目徽章。
-- **容器详情**提供四个标签页：概览（统计、端口、挂载、网络、环境变量及敏感值脱敏、标签）、**日志**（tail 500、实时跟随模式、复制）、**终端**（非交互式 `/bin/sh -c` 控制台、快捷命令、可复制的交互式 `exec` 命令）、**配置**（完整 Inspect JSON）。
-- 生命周期操作、重命名、复制 ID，以及破坏性操作的二次确认。
+- **容器详情**提供五个标签页：概览（统计、单容器 CPU/内存趋势图、端口、挂载、网络、环境变量及敏感值脱敏、标签）、**日志**（tail 500、实时跟随模式、复制）、**终端**（非交互式 `/bin/sh -c` 控制台、快捷命令、可复制的交互式 `exec` 命令）、**文件**（通过 `ls` 浏览目录，通过 `cp` 下载 / 上传）、**配置**（完整 Inspect JSON）。
+- 生命周期操作（含暂停 / 恢复、强制终止）、克隆容器配置、更新资源限制 / 重启策略、提交为新镜像、导出文件系统 tar、重命名、复制 ID，以及破坏性操作的二次确认。
 
 ### 运行容器与启动模板
-- 完整的运行表单：镜像、名称、端口、环境变量、数据卷、启动命令、网络、工作目录、内存 / CPU 限制、重启策略、特权模式、退出后自动删除、发布全部暴露端口，并提供可复制的实时 CLI 预览。
+- 完整的运行表单：镜像、名称、端口、环境变量、数据卷、启动命令、网络、工作目录、内存 / CPU 限制、重启策略、特权模式、退出后自动删除、发布全部暴露端口、可选加入 Podman Pod（`--pod`）、仅创建不启动，并提供可复制的实时 CLI 预览。
 - 内置模板（Nginx、PostgreSQL 16、Redis 7、Uptime Kuma），并可在运行容器时勾选“保存为启动模板”，在工作台与设置中管理自定义模板。
 
 ### 镜像与更新雷达
 - 镜像列表支持搜索、悬空镜像 / 可更新筛选，展示摘要、体积与使用数量，支持运行、Inspect 抽屉、打标签与删除。
-- **镜像更新雷达**：针对 Docker Hub、GHCR、Quay 及其他标准 Registry，将本地仓库摘要与远程 Registry v2 manifest 摘要并发比较；支持单镜像重试、单镜像拉取更新与批量“拉取全部更新”。
+- **镜像操作：** Dockerfile 构建弹窗（带实时命令预览）、远程仓库搜索、推送、保存 / 加载 tar，以及仓库登录 / 退出（密码掩码输入并通过 stdin 传递）。
+- **镜像更新雷达**：针对 Docker Hub、GHCR、Quay、私有仓库及其他标准 Registry，将本地仓库摘要与远程 Registry v2 manifest 摘要并发比较；自动复用 `docker login` / `podman login` 保存的凭据，支持单镜像重试、单镜像拉取更新与批量“拉取全部更新”。
 
 ### 应用栈、Pods、数据卷与网络
-- **应用栈：** 按 Docker / Podman Compose 项目标签自动聚合，支持项目级启动 / 停止 / 重启与服务级行展示。
-- **Pods（仅 Podman）：** 列出、创建、启停、重启、删除 Podman Pod；Docker 配置下展示说明并可直接切换到 Podman。
-- **数据卷与网络：** 卡片网格、新建对话框、Inspect 抽屉、复制快捷操作与受保护的删除（内置网络不可删除）。
+- **应用栈：** 按 Docker / Podman Compose 项目标签自动聚合；支持多行 Compose YAML 编辑器部署 / 更新、`compose down`、应用栈日志抽屉，以及 10 个可编辑的一键应用模板（Nginx、PostgreSQL、MySQL、Redis、MongoDB、WordPress、Gitea、Uptime Kuma、Portainer CE、File Browser）。
+- **Pods（仅 Podman）：** 列出、创建、启停、重启、删除 Podman Pod，可在运行表单中选择加入 Pod；Docker 配置下展示说明并可直接切换到 Podman。
+- **数据卷与网络：** 卡片网格、新建对话框、Inspect 抽屉、复制快捷操作与受保护的删除；数据卷支持辅助容器备份 / 恢复与使用容器关联；网络支持连接 / 断开容器。
 
 ### 资源清理中心
 - 磁盘占用拆分（镜像、容器、数据卷、构建缓存）与可回收空间估算。
@@ -57,13 +58,15 @@
 ### 安全巡检
 - 对每个容器进行离线静态分析，生成 **0–100 评分**、A–E 等级与风险排行。
 - 检测特权模式、host 命名空间、挂载运行时套接字、敏感宿主机路径挂载、高危 Capabilities、root 用户运行、环境变量明文凭据（绝不展示明文值）、缺少资源限制、未固定标签、全网卡端口暴露与可写根文件系统，并给出可执行的加固建议。
+- 可在安全巡检页把完整报告复制为 Markdown 或 JSON。
 
 ### 事件流、命令面板与活动日志
 - 实时监听 `docker events` / `podman events`，预填最近 2 小时历史事件，支持暂停 / 恢复、重新加载、类型筛选与点击跳转容器。
-- 命令面板（`Ctrl/⌘ + K`）支持键盘选择，全局刷新（`Ctrl/⌘ + R`），Toast 提示与内存态活动日志。
+- 可在设置中开启桌面通知（`notify-send`），在容器异常退出、OOM 或健康检查失败时提醒。
+- 命令面板（`Ctrl/⌘ + K`）支持键盘选择，全局刷新（`Ctrl/⌘ + R`），Toast 提示与本地持久化活动日志（`activity.json`，最多保留 150 条，可复制 JSON）。
 
 ### 设置弹窗、主题与语言
-- **独立弹出的设置界面**（侧边栏“偏好 → 设置”、侧边栏连接卡片、引擎菜单、离线卡片或命令面板）：引擎连接、外观、语言、自动刷新间隔与启动模板。底栏显示可点击的版本（`Whaler v0.1`），点击打开**独立的关于弹窗**，包含上游仓库（`https://github.com/whynbnb/whaler`）、版本与许可、核心特性、配置路径与第三方致谢。
+- **独立弹出的设置界面**（侧边栏“偏好 → 设置”、侧边栏连接卡片、引擎菜单、离线卡片或命令面板）：引擎连接、外观、语言、自动刷新间隔、事件通知与启动模板。底栏显示可点击的版本（`Whaler v0.1`），点击打开**独立的关于弹窗**，包含上游仓库（`https://github.com/whynbnb/whaler`）、版本与许可、核心特性、配置路径与第三方致谢。
 - **主题切换：** 跟随系统 / 深色（深海夜色）/ 浅色（晨雾），即时生效并持久化到 `config.json`（`theme`）。
 - **语言切换：** 跟随系统 / 简体中文 / English，界面标签、弹窗、Toast、引擎消息、巡检发现、更新结果与内置模板名称即时切换并持久化（`language`）。
 
@@ -141,6 +144,7 @@ README 只是快速导览，完整、成体系的双语文档位于 [`docs/`](do
 | 文档 | English | 简体中文 |
 | --- | --- | --- |
 | 文档索引 | [docs/en/README.md](docs/en/README.md) | [docs/zh-CN/README.md](docs/zh-CN/README.md) |
+| 竞品对比 | [docs/en/comparison.md](docs/en/comparison.md) | [docs/zh-CN/comparison.md](docs/zh-CN/comparison.md) |
 | 用户指南 | [docs/en/user-guide.md](docs/en/user-guide.md) | [docs/zh-CN/user-guide.md](docs/zh-CN/user-guide.md) |
 | 安全巡检与更新雷达 | [docs/en/security-and-updates.md](docs/en/security-and-updates.md) | [docs/zh-CN/security-and-updates.md](docs/zh-CN/security-and-updates.md) |
 | 架构说明 | [docs/en/architecture.md](docs/en/architecture.md) | [docs/zh-CN/architecture.md](docs/zh-CN/architecture.md) |
@@ -148,7 +152,8 @@ README 只是快速导览，完整、成体系的双语文档位于 [`docs/`](do
 | 路线图与已知边界 | [docs/en/roadmap.md](docs/en/roadmap.md) | [docs/zh-CN/roadmap.md](docs/zh-CN/roadmap.md) |
 
 详细文档重点：
-- [架构说明](docs/zh-CN/architecture.md) —— 进程与状态模型、引擎 CLI 命令矩阵、无凭证 Registry v2 访问流程、异步任务与流式设计、扩展配方。
+- [架构说明](docs/zh-CN/architecture.md) —— 进程与状态模型、引擎 CLI 命令矩阵、Registry v2 与 CLI 凭据复用流程、异步任务与流式设计、扩展配方。
+- [与 Portainer、1Panel、DPanel 对比](docs/zh-CN/comparison.md) —— 能力矩阵、本轮补齐的缺口与有意保留的边界。
 - [安全巡检与更新雷达](docs/zh-CN/security-and-updates.md) —— 全部巡检规则、扣分、等级阈值、仓库归一化与失败原因映射、隐私与安全边界。
 - [开发指南](docs/zh-CN/development.md) —— 工具链准备、测试、资源流水线、手动验收清单、跨平台注意事项与故障排查。
 
@@ -159,11 +164,11 @@ README 只是快速导览，完整、成体系的双语文档位于 [`docs/`](do
 - **软件界面：** 支持简体中文与 English（默认跟随系统语言）；提供深色“深海夜色”与浅色“晨雾”主题（默认跟随系统外观）。文档维护中英双语。
 - **引擎支持：** 通过 CLI 支持 Docker 与 Podman；Pod 功能需要 Podman。开发网络无法访问 Docker Hub（更新雷达会显示超时）；GHCR 查询以及 Docker 29.10.2 / Podman 6.2.1 的完整引擎流程已通过实机验证。
 
-已知边界与后续计划（PTY 终端、Compose 文件操作、镜像构建、容器文件浏览等）见[路线图](docs/zh-CN/roadmap.md)。
+已知边界与后续计划（内嵌 PTY 终端、可编辑容器文件、Git 应用栈、镜像漏洞扫描等）见[与 Portainer、1Panel、DPanel 对比](docs/zh-CN/comparison.md)与[路线图](docs/zh-CN/roadmap.md)。
 
 ## 配置文件
 
-Whaler 将引擎连接、当前配置、自动刷新间隔、启动模板、主题与语言保存在单个 JSON 文件中：
+Whaler 将引擎连接、当前配置、自动刷新间隔、启动模板、主题、语言与事件通知开关保存在 `config.json` 中；活动日志保存在同目录的 `activity.json` 中：
 
 | 平台 | 路径 |
 | --- | --- |
@@ -171,7 +176,7 @@ Whaler 将引擎连接、当前配置、自动刷新间隔、启动模板、主�
 | macOS | `~/Library/Application Support/whaler/config.json` |
 | Windows | `%APPDATA%\whaler\config.json` |
 
-JSON 无效时会在同目录备份为 `config.invalid.json`，并自动回退默认配置。`theme` 可选 `system`（默认）、`dark`、`light`；`language` 可选 `system`（默认）、`zh`、`en`。Whaler 不会上传任何容器数据或凭据。
+JSON 无效时会在同目录备份为 `config.invalid.json`，并自动回退默认配置。`theme` 可选 `system`（默认）、`dark`、`light`；`language` 可选 `system`（默认）、`zh`、`en`；`event_notifications` 控制桌面通知开关。通过 Whaler 创建的 Compose 应用栈保存在同目录的 `stacks/<project>/compose.yaml`。Whaler 不会上传任何容器数据或凭据。
 
 ## 测试
 

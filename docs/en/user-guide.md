@@ -100,7 +100,7 @@ While the first snapshot is loading, a branded loading screen is shown. If the e
 - **Snapshot** — the result of one refresh: engine info, containers, images, volumes, networks, Pods, stats, disk usage, and a list of per-section errors. Rendering always reads from the latest applied snapshot.
 - **Task** — an asynchronous mutating operation (start, pull, prune, create, rename, etc.). Tasks are counted in the top bar, block auto-refresh while running, and emit a toast plus an activity-log entry on completion.
 - **Compose project labels** — containers carrying `com.docker.compose.project` or `io.podman.compose.project` are grouped into Stacks automatically. No Compose file parsing is required.
-- **Managed vs. read-only operations** — reading lists/stats/events/logs does not write to the activity log. Mutating operations executed as tasks are recorded in the in-memory activity log.
+- **Managed vs. read-only operations** — reading lists/stats/events/logs does not write to the activity log. Mutating operations executed as tasks are recorded in the local activity log persisted to `activity.json` (last 150 entries).
 
 ### 2.3 Offline behavior
 
@@ -325,12 +325,14 @@ Open the modal from the Dashboard hero, the Containers page action, the palette,
 | 特权模式 *(Privileged)* | `--privileged` | Toggle, default off | off |
 | 退出后自动删除 *(Auto remove)* | `--rm` | Toggle, default off | off |
 | 发布所有暴露端口 *(Publish all)* | `--publish-all` | Toggle, default off | off |
+| 加入 Pod *(Join Pod)* | `--pod` | Podman profiles only; optional Pod name/ID | empty |
+| 仅创建不启动 *(Create without starting)* | — | Toggle; runs `create` instead of `run -d` | off |
 | 保存为启动模板 *(Save as preset)* | — | Toggle; reveals the template-name input | off |
 | 模板名称 *(Template name)* | — | Optional; defaults to the container name, or the image if no name is set | empty |
 
 **Generated command**
 
-The container always runs detached (`run -d`). Flags are emitted in this order: `--rm`, `--name`, `--publish` (repeated), `--env` (repeated), `--volume` (repeated), `--restart`, `--network`, `--workdir`, `--memory`, `--cpus`, `--privileged`, `--publish-all`, then the image, then command tokens. The preview block updates on every keystroke and **复制命令** copies the display-ready, shell-quoted command (for reading or pasting into a terminal; Whaler itself invokes argv directly without a shell).
+The container runs detached (`run -d`) unless **仅创建不启动** is enabled, in which case the subcommand is `create`. Flags are emitted in this order: `--rm`, `--name`, `--publish` (repeated), `--env` (repeated), `--volume` (repeated), `--restart`, `--network`, `--workdir`, `--memory`, `--cpus`, `--privileged`, `--publish-all`, `--pod` (Podman profiles), then the image, then command tokens. The preview block updates on every keystroke and **复制命令** copies the display-ready, shell-quoted command (for reading or pasting into a terminal; Whaler itself invokes argv directly without a shell).
 
 **Submitting**
 
@@ -348,13 +350,14 @@ Opening a container replaces the list with a detail page (still inside the Conta
 
 - State-tinted icon tile, container name, state pill, Compose project pill (if any), and badges for privileged mode and health (`healthy` / `unhealthy`).
 - Sub-line: image, short id, creation time, engine status/health text.
-- Actions: **启动 / 停止**, **重启**, **日志**, **终端**, **重命名**, **复制 ID**, **删除**. Rename opens a modal (non-empty name required, `rename <id> <new-name>`); delete opens the confirmation dialog.
+- Actions: **启动 / 停止 / 恢复**, **暂停** (running), **强制终止**, **重启**, **日志**, **终端**, **克隆**, **重命名**, **调整资源**, **提交镜像**, **导出**, **复制 ID**, **删除**. Rename opens a modal (non-empty name required, `rename <id> <new-name>`); Clone pre-fills the run form from inspect data; Adjust resources updates memory/CPU/restart policy via `update`; Commit creates an image from the container filesystem; Export writes a tar to a host path; delete opens the confirmation dialog.
 
 **Tabs**
 
 #### Overview (“概览”)
 
 - Four stat tiles: CPU usage, memory usage with limit and percentage (or network I/O when no limit is reported), PIDs, restart count with last non-zero exit code. Values come from the live snapshot; when the container is not running they show “—”.
+- **容器资源趋势**: a per-container CPU/memory chart accumulating up to 48 samples from snapshot refreshes, with CPU/memory peak labels.
 - Banners: loading notice, inspect errors with a retry action, and stale-data warnings when a refresh fails.
 - **基本信息** card: image, image id, start command (entrypoint + command), user, working directory, hostname, restart policy, network mode, runtime and log driver, PID/IPC modes, start time, exit code/finish time (when applicable), OOM flag, inspect error, read-only root filesystem, added/dropped capabilities, and memory/CPU limits when set.
 - **端口映射**: every known port mapping with a “已发布” *(published)* or “仅暴露” *(exposed only)* pill. For Podman, ports from the list snapshot are merged because inspect may not repeat bindings.
@@ -380,6 +383,12 @@ Opening a container replaces the list with a detail page (still inside the Conta
 - If the container is not running, the console is replaced by a notice and a **启动容器** button.
 - Images without `/bin/sh` (for example, distroless images) return an engine error; that is expected.
 
+#### Files (“文件”)
+
+- Enter a path inside the container (default `/`) and click **浏览** or press Enter; Whaler runs `exec <id> sh -c 'ls -la "$1"' _ <path>` and shows the listing.
+- **下载文件** opens a `cp` modal to copy a container file/directory to a host path; **上传文件** copies from the host into the container. Both work for stopped containers; upload destination directories must already exist.
+- **刷新列表** re-reads the current path. This tab is read-only: no in-browser editing, deletion, or chmod.
+
 #### Config (“配置”)
 
 - Shows the pretty-printed raw `inspect` JSON for the container in a scrollable monospace block, with **刷新** and **复制 JSON**.
@@ -391,7 +400,7 @@ Opening a container replaces the list with a detail page (still inside the Conta
 
 ### 7.1 Toolbar and radar banner
 
-- Filter chips: **全部镜像**, **可更新** *(images whose latest scan result is “update available”)*, **悬空镜像** *(dangling: missing repo or tag)*.
+- Filter chips: **全部镜像**, **可更新** *(images whose latest scan result is “update available”)*, **悬空镜像** *(dangling: missing repo or tag)*. The toolbar also offers **搜索镜像**, **构建镜像**, **加载 tar**, and **仓库登录**.
 - Search matches repository, tag, id, and full reference, case-insensitively.
 - The **更新雷达** banner summarizes scan state:
   - Not scanned: explains the feature with **检查更新**.
@@ -413,7 +422,7 @@ Clicking a row opens the image detail drawer.
 
 ### 7.3 Image detail drawer
 
-- Header actions: **用此镜像运行容器** (closes the drawer and opens the run form prefilled) and **复制引用**.
+- Header actions: **用此镜像运行容器**, **复制引用**, **推送** (non-dangling images), and **保存 tar** (save one or more references to a host `.tar`).
 - While `image inspect` is running, a loading line is shown; errors appear in a red box.
 - Once loaded: mini stats (id, size, layer count), basic info (humanized creation time, OS/architecture, author, working dir, entrypoint, command), repository tags and digests (long digests truncate inside the drawer; the full value is in the raw JSON), environment variables, labels, and the raw inspect JSON.
 - Dangling images can still be inspected and run by id.
@@ -423,9 +432,16 @@ Clicking a row opens the image detail drawer.
 - Single required field with engine examples and five suggestion chips (`nginx:alpine`, `redis:7-alpine`, `postgres:16-alpine`, `ubuntu:24.04`, `ghcr.io/dockur/windows:5.07`).
 - Clicking a chip fills and focuses the field.
 - Submitting runs `pull <reference>` as a background task. Progress lines are not streamed; when finished, a toast summarizes the last output lines and the snapshot refreshes.
-- Private registries require an engine login performed in a terminal first (`docker login` / `podman login`).
+- For private registries, use **仓库登录** on the Images page (or `docker login` / `podman login` in a terminal); the password is sent to the CLI via stdin and hidden in the input.
 
-### 7.5 Tag and delete details
+### 7.5 Build, search, save/load, and registry login
+
+- **构建镜像** opens a form for context directory, optional Dockerfile path, one or more tags, build args (`KEY=VALUE`), optional target stage, no-cache, and always-pull; the live preview shows the `build` command. Output is summarized in a toast/activity entry after completion.
+- **搜索镜像** runs the engine's `search` command and lists results with official/automated/stars badges; **拉取** opens the pull modal prefilled with that image name.
+- **加载 tar** runs `load -i <path>`; **保存 tar** (image drawer) runs `save -o <path> <refs>` (Podman adds `-m` for multiple images).
+- **仓库登录** / **推送** log in/out via the engine CLI; the login modal supports a logout mode and never displays or stores the password in Whaler config.
+
+### 7.6 Tag and delete details
 
 - **Tag:** requires a non-empty target; runs `tag <source> <target>`. Source is the image id when the image is dangling, otherwise its reference.
 - **Delete:** shows the confirmation with the reference; `rmi` is run without `-f`. If containers or child images depend on the image, the engine error is surfaced as a failed toast/activity entry.
@@ -442,7 +458,8 @@ Clicking a row opens the image detail drawer.
 
 ### 8.2 Volume drawer
 
-- **复制挂载点**, summary rows (name, driver, scope, created, mountpoint), labels, driver options, and raw inspect JSON (for Docker, generated from `volume inspect`; for Podman, from the list record).
+- **复制挂载点**, **备份**, **恢复备份** (helper-container tar.gz backup/restore to/from an absolute host path, default helper `alpine:latest`), summary rows (name, driver, scope, created, mountpoint), labels, driver options, and raw inspect JSON (for Docker, generated from `volume inspect`; for Podman, from the list record).
+- A **挂载此数据卷的容器** card lists containers whose mounts reference this volume; clicking a row opens that container.
 - Footer warns that volumes in use cannot be removed and offers **删除数据卷**, which opens a confirmation. Deletion runs `volume rm <name>` without force; in-use volumes are rejected by the engine.
 
 ### 8.3 New volume modal
@@ -468,7 +485,7 @@ Runs `volume create --driver <driver> [--label …] <name>`. On success the engi
 
 ### 9.2 Network drawer
 
-Shows summary rows (name, id, driver, scope, subnet, gateway, internal, IPv6, created), attached containers, labels, raw inspect JSON, and a delete action when the network is not built-in. Delete requires confirmation and runs `network rm <name>`.
+Shows summary rows (name, id, driver, scope, subnet, gateway, internal, IPv6, created), attached containers, a **连接容器** card listing every snapshot container with **连接** / **断开** buttons (`network connect <network> <container>` / `network disconnect <network> <container>`), labels, raw inspect JSON, and a delete action when the network is not built-in. Delete requires confirmation and runs `network rm <name>`.
 
 ### 9.3 New network modal
 
@@ -485,6 +502,13 @@ Command: `network create --driver <driver> [--subnet …] [--gateway …] [--int
 ---
 
 ## 10. Stacks
+
+The Stacks page groups existing Compose projects from labels and also provides deployment and lifecycle controls:
+
+- Top-bar **部署应用栈** opens a modal with a project name, a multiline Compose YAML editor, a command preview (`compose -p <name> -f <file> up -d --remove-orphans`), and saves managed stacks to `<config dir>/stacks/<project>/compose.yaml`. Existing stacks with a readable config file show **更新配置** (writes back to the resolved file) and **停止并移除** (`compose down --remove-orphans`).
+- **应用模板** opens 10 curated templates (Nginx, PostgreSQL, MySQL, Redis, MongoDB, WordPress, Gitea, Uptime Kuma, Portainer CE, File Browser) that pre-fill the YAML editor for review before deploying.
+- Each stack card has **查看日志** (compose logs tail 300, or per-container tail 120 fallback when no config file is available) opening a logs drawer with refresh and copy.
+- Start/stop/restart all continue to act on the individual containers in the stack.
 
 Whaler derives Compose stacks from container labels every time it renders:
 
@@ -581,7 +605,7 @@ Both features have dedicated deep-dive documentation:
 ### 13.2 Image update radar quick tour
 
 - On **镜像**, **检查更新** scans all local images. On **镜像更新**, the first visit shows an explanation of the three-step flow; use **开始检查更新** there.
-- After a scan, the Updates page shows summary cards (可更新 / 已是最新 / 仅本地 / 检查失败), last-check time, and a table with local digest, remote digest, status, message, and actions.
+- After a scan, the Updates page shows summary cards (可更新 / 已是最新 / 仅本地 / 检查失败), last-check time, and a table with local digest, remote digest, status, message, and actions. Checks reuse credentials saved in standard Docker/Podman auth files for private registries.
 - Actions: **重试** for failed or pending rows, **拉取更新** for available updates, **全部拉取 (N)** in the top bar or summary, and **检查更新** to rescan everything.
 - Pulling an update runs `pull <reference>`; existing containers keep using their current image until recreated. Single pulls clear that image’s scan result; bulk pull clears all results before starting.
 - Update results live in memory only and are cleared when switching profiles.
@@ -627,7 +651,7 @@ Open with `Ctrl/⌘ + K`, the top-bar search button, or the palette entry points
 - Each mutating task adds an entry when it finishes: local time, title, status dot (green/red), and the result or error text. Up to 150 entries are retained; the drawer shows the newest 80.
 - Recorded operations include container actions and bulk actions, container create/delete/rename, image pull/tag/delete, single/bulk update pulls, volume/network/Pod create and delete, prune runs.
 - Read-only actions (refresh, list loading, audit, update scans, log/terminal commands) are not recorded.
-- Entries are recorded in the interface language active when the task completed; switching language later does not rewrite existing entries. The log is in-memory only; it is cleared on exit and can be cleared manually from the drawer footer. The drawer shows an empty state before any task completes.
+- Entries are recorded in the interface language active when the task completed; switching language later does not rewrite existing entries. Up to 150 entries are persisted to `activity.json` in the config directory and reloaded on startup; **复制 JSON** copies the list and **清空记录** clears it. The drawer shows an empty state before any task completes.
 
 ### 16.2 Toasts
 
@@ -666,7 +690,7 @@ Sections:
   - **界面主题 (Interface theme):** 跟随系统 *(Follow system)*, 深色 *(Dark — Deep Ocean)*, 浅色 *(Light — Morning Mist)*. A palette swatch strip previews the active palette and the row shows the resolved variant. Switching applies immediately, updates window chrome where supported (for example the macOS titlebar), persists `theme`, and in Follow system mode reacts live to OS appearance changes.
   - **界面语言 (Interface language):** 跟随系统 *(Follow system)*, 简体中文 *(Simplified Chinese)*, **English**. The row shows the active language and the detected system language. `system` resolves to Chinese when the OS locale starts with `zh`, otherwise English. Switching applies immediately, persists `language`, updates persistent input placeholders, refreshes the snapshot, re-runs an existing security audit, and re-scans an existing update radar so generated messages use the new language. Already-recorded activity entries keep the language they were recorded in.
 - **引擎连接** — profile cards and the add-connection card; see [section 4](#4-engines-and-connections).
-- **刷新与快捷键** — auto-refresh chips (2 秒, 5 秒, 10 秒, 30 秒, 手动刷新) and the shortcut reference.
+- **刷新、通知与快捷键** — auto-refresh chips (2 秒, 5 秒, 10 秒, 30 秒, 手动刷新), the **容器事件桌面通知** toggle (off by default; sends `notify-send` alerts for abnormal exit/OOM/unhealthy events and persists as `event_notifications`), and the shortcut reference.
 - **快速启动模板** — full list of presets with built-in/custom pill, image/description line, **使用** (opens the prefilled run modal), and delete. **新建模板** opens a blank run modal (templates are created by checking “保存为启动模板” in that modal). Built-in preset names and descriptions are displayed in the active UI language; custom presets keep the text you entered. Deleting built-in presets is permanent until the config is reset; there is no dedicated “restore built-in presets” action.
 - Clicking **Whaler v0.1** in the footer opens the standalone **关于 Whaler** *(About Whaler)* dialog described below. Changes are saved immediately; the footer **完成** button only closes the dialog.
 
@@ -712,16 +736,19 @@ Location: `config_dir()/whaler/config.json` — on Linux `~/.config/whaler/confi
   "refresh_secs": 5,
   "theme": "system",
   "language": "system",
+  "event_notifications": false,
   "presets": []
 }
 ```
+
+The activity log is stored separately in `activity.json` in the same directory (up to 150 entries). Compose stacks created in Whaler are stored under `stacks/<project>/compose.yaml`.
 
 - `theme` accepts `system` (default), `dark`, or `light`; `language` accepts `system` (default), `zh`, or `en`. Both fields are optional in older files and default to `system` when missing.
 - `presets` normally contains the four built-in presets plus any user presets; `[]` above is only a minimal shape example. Each preset stores `id`, `name`, `description`, `spec` (the full `RunSpec`), and `builtin`. Built-in preset names/descriptions are stored in their canonical Chinese form and translated for display when English is active; custom presets keep the text you entered.
 - `enabled` exists in the schema and defaults to `true`; the v0.1.0 UI does not expose toggling it.
 - On load, Whaler repairs missing defaults: an empty profile list is replaced with the two local profiles, empty binary values fall back to `docker`/`podman`, a missing active id falls back to the first enabled profile, `refresh_secs` values other than `0` or `2..=120` are reset to 5, and missing `theme`/`language` fields default to `system`. Unknown values for `theme`/`language` fail JSON parsing like any other invalid config.
 - Invalid JSON is copied to `config.invalid.json` in the same directory and defaults are used.
-- The file is written pretty-printed whenever connections, refresh interval, presets, theme, or language change.
+- The file is written pretty-printed whenever connections, refresh interval, presets, theme, language, or the notification toggle change.
 
 ### 17.3 Built-in launch presets
 
@@ -800,7 +827,7 @@ Both `cmd-*` and `ctrl-*` bindings are registered for editing and global shortcu
 - Make sure the process environment has any required proxy variables before launching Whaler. Proxy settings configured only inside Docker Desktop do not apply to Whaler’s own HTTP client.
 
 ### Update checks say “未授权” for a private image
-- The radar uses anonymous registry tokens. Logging in via `docker login` does not pass credentials to Whaler in v0.1.0. Such images are reported as unauthorized; pull them manually or via the pull modal as needed.
+- The radar reuses direct `auths` entries from standard Docker/Podman auth files. Credential helpers and custom proxies are not supported; use **仓库登录** on the Images page or re-login, then rescan. Check the error text: invalid credentials report `未授权（私有仓库凭据无效或缺少权限）`.
 
 ### Logs are empty
 - The container may simply not have produced output. An exited container with no logs, or logs rotated by the engine, also yields an empty view. Logs are read with `logs --tail 500`; there is no “show all history” option.

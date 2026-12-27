@@ -308,7 +308,7 @@ Whaler 不使用平台原生文本框。`TextInput` 是 GPUI 实体，实现 `Fo
 - 外观样式来自外层容器（`input_box` 设置字体族、字号与颜色）；占位符使用 `theme::faint()`，选区为半透明强调色，光标为强调色且仅在聚焦时绘制。
 - `set_value`（需要 `Window`）、`set_value_silent`（不需要 `Window`）与 `set_placeholder` 用于程序化更新内容/占位符（切换语言时会刷新常驻输入框的占位符）。
 
-限制：仅单行；超出输入框宽度的长文本不会水平滚动（排版行会被元素边界裁剪）；没有撤销/重做；不支持按词移动光标。
+限制：单行值超出输入框宽度不会水平滚动（排版行会被元素边界裁剪）；`multiline(true)` 会按 `\n` 逐行排版并映射每行光标/选区，Enter 插入换行（Compose YAML 编辑器使用），但没有语法高亮、自动换行控制、超长行水平滚动、撤销/重做或按词移动光标。
 
 按键在 `main.rs` 的 `"WhalerInput"` 上下文中注册，编辑与全局快捷键同时绑定 `cmd-*` 与 `ctrl-*` 变体，使 Linux/Windows（Ctrl）与 macOS（⌘）行为一致。全局绑定（`cmd/ctrl-k`、`cmd/ctrl-r`）不限定上下文；`Esc` 在焦点不在输入框时映射到 `"WhalerRoot"` 上下文的 `CloseOverlay`。
 
@@ -679,7 +679,7 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 
 ### 11.9 支持新的仓库类型
 
-`parse_image_ref` 与 `fetch_remote_digest` 已覆盖标准 Registry v2 / OCI Distribution 端点及匿名 Bearer 认证。对于非标准仓库，请扩展 `parse_image_ref`（主机/端口判定、协议规则）与 `obtain_token` 中的 Bearer 处理，并补充引用解析单元测试；网络可用时再添加默认忽略的真实查询测试。
+`parse_image_ref` 与 `fetch_remote_digest` 已覆盖标准 Registry v2 / OCI Distribution 端点及 Bearer/Basic 认证，存在凭据时会复用 Docker/Podman 认证文件中的直接 `auths` 条目。对于非标准仓库，请扩展 `parse_image_ref`（主机/端口判定、协议规则）以及 `fetch_remote_digest_with` / `obtain_token` 的质询处理，并补充引用解析与认证文件解析单元测试；网络可用时再添加默认忽略的真实查询测试。
 
 ### 11.10 新增或修改界面文案（i18n）
 
@@ -701,6 +701,6 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 - **单一根实体：** 所有状态集中在 `Whaler` 中，数据流直观且无需层层传递属性，但 `app.rs`、`actions.rs` 与视图文件较大。进一步增长时适合按领域拆分控制器，或让每个页面成为更小的 GPUI 实体。
 - **定时循环轮询流：** 简单稳健，日志/事件延迟最高约 300 ms。改由通道驱动的前台任务可降低延迟，但取消逻辑会更复杂。
 - **全局色板与源字符串翻译表：** 主题颜色是基于进程级 `AtomicU8` 的函数，翻译是 `t()`/`tf!` 对静态排序表的查找（键为简体中文源字符串）。调用点简洁且无需管理 key，但假设渲染是单线程的，要求每个新的用户可见字符串都被包装并加入表中，也无法表达复数规则或同一源字符串的语境变体（必要时使用不同的中文源字符串区分）。活动日志/Toast 等提前生成的内存字符串不会在切换语言时被回溯翻译。
-- **派生数据仅存内存：** 巡检报告、更新结果、事件、活动与历史有意保持临时性；若持久化则需要设计 schema、版本与隐私策略。
+- **多数派生数据仅存内存：** 巡检报告、更新结果、事件保持临时性；活动日志已持久化到 `activity.json`（最多 150 条），其余若持久化则需要设计 schema、版本与隐私策略。
 - **阻塞式 HTTP + 小型线程池：** 更新扫描优先简单可靠，尚未实现缓存、条件请求、分页或私有仓库认证，这些是自然的下一步。
 - **测试组合：** 纯逻辑有单元测试，真实引擎冒烟测试为可选项；v0.1.0 的 UI 交互为人工验证，清单见[开发指南](development.md#5-手动验收清单)。

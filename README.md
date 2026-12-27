@@ -18,9 +18,9 @@
 ## Why Whaler
 
 - **Two engines, one cockpit.** Docker and Podman differ in output formats, resource models, Pod support, and network details. Whaler normalizes both behind one consistent UI and lets you switch engines (or remote connections) from the sidebar.
-- **Beyond CRUD.** Whaler ships opinionated operations tooling: a Compose stack view, a cleanup center with reclaim estimates, a static security audit with scoring and hardening advice, an image update radar that compares Registry v2 manifest digests, and a keyboard-driven command palette.
-- **Local-first and transparent.** Every engine action is executed through the official `docker` / `podman` CLI and rendered as a real command preview. No daemon, no telemetry, no data leaves your machine except public registry digest lookups.
-- **Built for daily use.** GPU-rendered GPUI UI, live resource charts, follow-mode logs, event timeline, saved launch presets, activity history, and toasts — with dark (“Deep Ocean”) and light (“Morning Mist”) themes that follow the system by default.
+- **Beyond CRUD.** Whaler ships opinionated operations tooling: a Compose stack editor with deploy/update/logs/down and app templates, image build/search/push/save/load, volume backup/restore, a cleanup center with reclaim estimates, a static security audit with scoring and hardening advice, an image update radar that compares Registry v2 manifest digests (including private registries via saved CLI credentials), and a keyboard-driven command palette.
+- **Local-first and transparent.** Every engine action is executed through the official `docker` / `podman` CLI and rendered as a real command preview. No daemon, no telemetry, no data leaves your machine except registry digest/search lookups and helper-image pulls you explicitly trigger.
+- **Built for daily use.** GPU-rendered GPUI UI, live resource charts, per-container trends, follow-mode logs, stack logs, container file browser, event timeline, optional desktop notifications, saved launch presets, persisted activity history, and toasts — with dark (“Deep Ocean”) and light (“Morning Mist”) themes that follow the system by default.
 
 ## Feature highlights
 
@@ -34,21 +34,22 @@
 
 ### Containers
 - Search, state filters, multi-select bulk start/stop/restart/delete, live CPU/memory, port mappings, and Compose project badges.
-- **Container detail** with four tabs: Overview (stats, ports, mounts, networks, environment with secret masking, labels), **Logs** (tail 500, follow mode, copy), **Terminal** (non-interactive `/bin/sh -c` console, quick commands, copyable interactive `exec` command), and **Config** (full Inspect JSON).
-- Lifecycle actions, rename, copy ID, and confirmation dialogs for destructive operations.
+- **Container detail** with five tabs: Overview (stats, per-container CPU/memory trend chart, ports, mounts, networks, environment with secret masking, labels), **Logs** (tail 500, follow mode, copy), **Terminal** (non-interactive `/bin/sh -c` console, quick commands, copyable interactive `exec` command), **Files** (directory listing via `ls`, download/upload via `cp`), and **Config** (full Inspect JSON).
+- Lifecycle actions including pause/resume and force kill, clone configuration, resource/restart-policy update, commit to image, export filesystem tar, rename, copy ID, and confirmation dialogs for destructive operations.
 
 ### Run container and launch presets
-- Full run form: image, name, ports, environment variables, volumes, command, network, working directory, memory/CPU limits, restart policy, privileged mode, auto-remove, publish-all-ports, with a live CLI preview that can be copied.
+- Full run form: image, name, ports, environment variables, volumes, command, network, working directory, memory/CPU limits, restart policy, privileged mode, auto-remove, publish-all-ports, optional Podman Pod (`--pod`), create-without-start, with a live CLI preview that can be copied.
 - Built-in presets (Nginx, PostgreSQL 16, Redis 7, Uptime Kuma) and custom presets saved from the run modal, managed from Dashboard and Settings.
 
 ### Images and update radar
 - Image table with search, dangling/update filters, digests, sizes, usage counts, and actions: run, inspect drawer, tag, delete.
-- **Image Update Radar**: compares local repository digests with remote Registry v2 manifest digests for Docker Hub, GHCR, Quay, and other standard registries, with concurrent checks, per-image retry, single pull update, and bulk “pull all updates”.
+- **Image operations:** Dockerfile build modal with live command preview, remote registry search, push, save/load tar archives, and registry login/logout (masked password via stdin).
+- **Image Update Radar**: compares local repository digests with remote Registry v2 manifest digests for Docker Hub, GHCR, Quay, private registries, and other standard registries, reusing credentials saved by `docker login` / `podman login`, with concurrent checks, per-image retry, single pull update, and bulk “pull all updates”.
 
 ### Stacks, Pods, volumes, networks
-- **Stacks:** automatic grouping by Docker/Podman Compose project labels, with project-level start/stop/restart and per-service rows.
-- **Pods (Podman only):** list, create, start/stop/restart/delete Podman Pods; Docker profiles show an explanation and a shortcut to switch to Podman.
-- **Volumes and networks:** card grids, create dialogs, inspect drawers, copy shortcuts, and guarded deletion (built-in networks cannot be removed).
+- **Stacks:** automatic grouping by Docker/Podman Compose project labels, plus a multiline Compose YAML editor to deploy or update stacks, `compose down`, per-stack logs drawer, and 10 editable one-click app templates (Nginx, PostgreSQL, MySQL, Redis, MongoDB, WordPress, Gitea, Uptime Kuma, Portainer CE, File Browser).
+- **Pods (Podman only):** list, create, start/stop/restart/delete Podman Pods, join a Pod from the run form; Docker profiles show an explanation and a shortcut to switch to Podman.
+- **Volumes and networks:** card grids, create dialogs, inspect drawers, copy shortcuts, guarded deletion; volumes support helper-container backup/restore and container usage links; networks support connecting/disconnecting containers.
 
 ### Cleanup center
 - Disk usage breakdown (images, containers, volumes, build cache) with reclaimable estimates.
@@ -57,13 +58,15 @@
 ### Security audit
 - Offline static analysis of every container with a **0–100 score**, A–E grade, and risk ranking.
 - Detects privileged mode, host namespaces, mounted runtime sockets, sensitive bind mounts, dangerous capabilities, root users, plaintext env credentials (values are never shown), missing resource limits, unpinned tags, wildcard port exposure, and writable root filesystems — each with a concrete remediation hint.
+- Copy the full report as Markdown or JSON from the Security page.
 
 ### Events, palette, activity
 - Live `docker events` / `podman events` timeline with a 2-hour prefill, pause/resume, reload, type filters, and click-through to containers.
-- Command palette (`Ctrl/⌘ + K`) with keyboard navigation, global refresh (`Ctrl/⌘ + R`), toasts, and an in-memory activity log.
+- Optional desktop notifications (`notify-send`) for container abnormal exit, OOM, and unhealthy events, toggled in Settings.
+- Command palette (`Ctrl/⌘ + K`) with keyboard navigation, global refresh (`Ctrl/⌘ + R`), toasts, and a persisted local activity log (`activity.json`, last 150 entries, copyable as JSON).
 
 ### Settings dialog, themes, and language
-- **Standalone Settings dialog** (sidebar Preferences → Settings, sidebar connection footer, engine menu, offline card, or command palette): engine connections, appearance, language, auto-refresh interval, and launch templates. The footer shows the clickable version (`Whaler v0.1`), which opens a **standalone About dialog** with the upstream repository (`https://github.com/whynbnb/whaler`), version and license, highlights, config path, and third-party credits.
+- **Standalone Settings dialog** (sidebar Preferences → Settings, sidebar connection footer, engine menu, offline card, or command palette): engine connections, appearance, language, auto-refresh interval, event notifications, and launch templates. The footer shows the clickable version (`Whaler v0.1`), which opens a **standalone About dialog** with the upstream repository (`https://github.com/whynbnb/whaler`), version and license, highlights, config path, and third-party credits.
 - **Theme switching:** Follow system / Dark (Deep Ocean) / Light (Morning Mist). Changes apply instantly and persist in `config.json` (`theme`).
 - **Language switching:** Follow system / Simplified Chinese / English. UI labels, dialogs, toasts, engine messages, audit findings, update results, and built-in preset names switch instantly and persist (`language`).
 
@@ -141,6 +144,7 @@ The README is the short tour. The complete, bilingual manual lives in [`docs/`](
 | Guide | English | 简体中文 |
 | --- | --- | --- |
 | Documentation index | [docs/en/README.md](docs/en/README.md) | [docs/zh-CN/README.md](docs/zh-CN/README.md) |
+| Comparison | [docs/en/comparison.md](docs/en/comparison.md) | [docs/zh-CN/comparison.md](docs/zh-CN/comparison.md) |
 | User guide | [docs/en/user-guide.md](docs/en/user-guide.md) | [docs/zh-CN/user-guide.md](docs/zh-CN/user-guide.md) |
 | Security audit & update radar | [docs/en/security-and-updates.md](docs/en/security-and-updates.md) | [docs/zh-CN/security-and-updates.md](docs/zh-CN/security-and-updates.md) |
 | Architecture | [docs/en/architecture.md](docs/en/architecture.md) | [docs/zh-CN/architecture.md](docs/zh-CN/architecture.md) |
@@ -148,7 +152,8 @@ The README is the short tour. The complete, bilingual manual lives in [`docs/`](
 | Roadmap & known limitations | [docs/en/roadmap.md](docs/en/roadmap.md) | [docs/zh-CN/roadmap.md](docs/zh-CN/roadmap.md) |
 
 Highlights from the detailed docs:
-- [Architecture](docs/en/architecture.md) — process and state model, engine CLI matrix, auth-free Registry v2 flow, async task and stream design, extension recipes.
+- [Architecture](docs/en/architecture.md) — process and state model, engine CLI matrix, Registry v2 flow with CLI credential reuse, async task and stream design, extension recipes.
+- [Comparison with Portainer, 1Panel, and DPanel](docs/en/comparison.md) — capability matrix, closed gaps, and remaining deliberate non-goals.
 - [Security audit & update radar](docs/en/security-and-updates.md) — every audit rule, penalty, grade threshold, registry normalization and failure mapping, privacy posture.
 - [Development guide](docs/en/development.md) — toolchain setup, tests, asset pipeline, manual smoke checklist, cross-platform notes, troubleshooting.
 
@@ -159,11 +164,11 @@ Highlights from the detailed docs:
 - **Application UI:** Simplified Chinese and English (follows the system language by default); dark “Deep Ocean” and light “Morning Mist” themes (follows the system appearance by default). Documentation is maintained in both languages.
 - **Engine support:** Docker and Podman via CLI; Pod features require Podman. Docker Hub access was blocked in the development network (the radar shows timeouts); GHCR lookups and the full engine flows were verified live against Docker 29.10.2 and Podman 6.2.1.
 
-See the [roadmap](docs/en/roadmap.md) for known limitations and planned work (PTY terminal, Compose file operations, image builds, container file browser, and more).
+See the [comparison with Portainer, 1Panel, and DPanel](docs/en/comparison.md) and the [roadmap](docs/en/roadmap.md) for known limitations and planned work (embedded PTY terminal, editable container files, Git-based stacks, vulnerability scanning, and more).
 
 ## Configuration
 
-Whaler stores engine connections, the active profile, auto-refresh interval, launch presets, theme, and language in a single JSON file:
+Whaler stores engine connections, the active profile, auto-refresh interval, launch presets, theme, language, and the event-notification toggle in `config.json`; the activity log is stored alongside it in `activity.json`:
 
 | Platform | Path |
 | --- | --- |
@@ -171,7 +176,7 @@ Whaler stores engine connections, the active profile, auto-refresh interval, lau
 | macOS | `~/Library/Application Support/whaler/config.json` |
 | Windows | `%APPDATA%\whaler\config.json` |
 
-Invalid JSON is backed up as `config.invalid.json` next to the config file, and Whaler falls back to defaults. `theme` accepts `system` (default), `dark`, or `light`; `language` accepts `system` (default), `zh`, or `en`. Whaler never uploads container data or credentials.
+Invalid JSON is backed up as `config.invalid.json` next to the config file, and Whaler falls back to defaults. `theme` accepts `system` (default), `dark`, or `light`; `language` accepts `system` (default), `zh`, or `en`; `event_notifications` toggles desktop alerts. Compose stacks created in Whaler are stored under `stacks/<project>/compose.yaml` in the same directory. Whaler never uploads container data or credentials.
 
 ## Testing
 
