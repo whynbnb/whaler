@@ -10,7 +10,7 @@ This document records what Whaler v0.1.0 ships, what it intentionally does not d
 2. [Shipped in 0.1.0](#2-shipped-in-010)
 3. [Known limitations](#3-known-limitations)
 4. [Roadmap](#4-roadmap)
-5. [UI localization](#5-ui-localization)
+5. [Themes and language](#5-themes-and-language)
 6. [Non-goals](#6-non-goals)
 7. [Versioning and compatibility](#7-versioning-and-compatibility)
 
@@ -24,9 +24,10 @@ This document records what Whaler v0.1.0 ships, what it intentionally does not d
 | Platforms validated on hardware | Linux (KDE Wayland, Vulkan via RADV) |
 | Platforms supported in code | Linux, macOS, Windows |
 | Engines verified live | Docker 29.10.2, Podman 6.2.1 (Linux, local profiles) |
-| Application UI language | Simplified Chinese only |
+| Application UI languages | Simplified Chinese, English (Follow system default) |
+| Application themes | Follow system / Dark (Deep Ocean) / Light (Morning Mist) |
 | Documentation languages | English, Simplified Chinese |
-| Automated tests | Backend unit tests (20 passing, 1 ignored network test) + opt-in live engine smoke tests |
+| Automated tests | Unit tests (26 passing, 1 ignored network test) + opt-in live engine smoke tests |
 | Distribution | Source + `cargo build`; no installers/packages yet |
 
 ## 2. Shipped in 0.1.0
@@ -45,15 +46,20 @@ This document records what Whaler v0.1.0 ships, what it intentionally does not d
 - Cleanup center with disk-usage breakdown, selectable prunes, reclaim estimates, confirmations, and stop-all.
 - Offline security audit with 13 rule families, scoring, grading, risk ranking, severity filters, stale banner, and remediation advice.
 - Live event stream with 120-minute prefill, pause/resume/reload/clear, type filters, and container click-through.
-- Command palette, global refresh, toasts, in-memory activity log, persisted connections/refresh/presets.
+- Command palette, global refresh, toasts, in-memory activity log, persisted connections/refresh/presets/theme/language.
+- Standalone Settings popup: engine connections, appearance and language selectors, refresh interval, launch templates, and about/config path.
+- Theme switching (System / Dark “Deep Ocean” / Light “Morning Mist”) with live OS appearance following and immediate persistence.
+- Language switching (System / 简体中文 / English) covering UI labels, dialogs, toasts, engine messages, audit findings, update-radar results, and built-in preset names, with eager regeneration of derived results.
 - Bilingual long-form documentation (English / Simplified Chinese) and root READMEs in both languages.
 
 ## 3. Known limitations
 
 ### Platform and UI
 - **macOS and Windows are unverified.** GPUI supports them, and the backend accounts for Windows process creation and config paths, but windowing, fonts, shortcuts, CLI discovery, and packaging have not been exercised on real machines.
-- **The application UI is Simplified Chinese only.** There is no in-app language switch, message catalog, or English UI. English documentation quotes Chinese labels with glosses.
-- **Single dark theme.** “Deep Ocean” is compiled in; there is no light theme or runtime theme switching.
+- **Two built-in themes only.** Dark “Deep Ocean” and Light “Morning Mist” plus Follow system; there is no custom theme editor, accent picker, or dedicated high-contrast theme. System appearance detection depends on the platform (XDG desktop portal / X11 on Linux, NSAppearance on macOS, GPUI window appearance on Windows), and macOS/Windows remain hardware-unverified.
+- **Translations are hand-maintained and limited to Chinese/English.** The UI uses a source-string-keyed table; there are no plural rules, localized date/number formatting, or additional languages. Some contexts use distinct Chinese source strings to disambiguate English labels.
+- **Switching language regenerates derived data.** It refreshes the snapshot, re-runs an existing audit, and re-scans an existing update radar; already-recorded activity-log entries and toasts keep the language in which they were recorded, and custom profile/preset text is never translated (built-in preset names/descriptions are).
+- **System language is sampled, not watched.** Follow system resolves `sys_locale` at startup and when selected; changing the OS locale while Whaler is running requires reselecting Follow system or restarting. Follow system theme reacts live to window appearance changes.
 - **No desktop integration.** No installers, desktop entry, tray icon, autostart, notifications, or file associations. The window uses native decorations and relies on the window manager for tiling/moving.
 - **No CLI or headless mode.** Whaler is GUI-only.
 - **Very long single-line input text is clipped.** The custom `TextInput` does not scroll horizontally; normal references and commands fit in practice, but multi-kilobyte single-line values will not be fully visible while editing.
@@ -93,7 +99,7 @@ This document records what Whaler v0.1.0 ships, what it intentionally does not d
 - **Events are polled every 300 ms.** Display lag is up to about 300 ms. Only the last 120 minutes are prefilled; only 500 events are kept in memory; nothing is persisted.
 - **Resuming or reloading events clears the current list** and re-fetches history instead of merging.
 - **Activity log covers mutating tasks only.** Read-only actions (refresh, audit, update scans, log/terminal commands) are not recorded. It lives in memory and is not exportable.
-- **Only connections, the active profile, refresh interval, and presets are persisted.** Filters, cleanup selections, window size, theme, audit reports, and update results are not persisted.
+- **Only connections, the active profile, refresh interval, presets, theme, and language are persisted.** Filters, cleanup selections, window size, audit reports, and update results are not persisted.
 - **`Profile.enabled` is a schema field without UI control.** All profiles created by the UI are enabled.
 - **Built-in presets can be deleted and are only recreated when the config is removed**, not via a reset button. Template editing is done by reloading it via “使用” and saving a new preset; there is no in-place edit/rename.
 - **Config JSON is not schema-versioned yet.** Fields use serde defaults; future incompatible changes will need migration logic.
@@ -119,9 +125,9 @@ Themes are ordered roughly by expected value. None of these items are guaranteed
 - **Better logs:** optional timestamps, search/highlight, download, ANSI color support, clear distinction of stdout/stderr, and larger or streaming tail controls.
 - **Compose workflow improvements:** “run in Pod” selector, per-stack logs view, `compose up/down` with explicit config/working-directory selection, optional Compose file viewer/editor.
 - **Image build:** build from a Dockerfile with context selection and streamed BuildKit/Buildah output.
-- **UI polish:** light theme option, persisted window geometry, keyboard shortcuts for page switching, richer tooltips for icon-only actions.
-- **In-app localization infrastructure:** message catalog and English UI (see below).
-- **UI automation:** headless/visual tests for key flows and screenshot generation.
+- **UI polish:** persisted window geometry, keyboard shortcuts for page switching, richer tooltips for icon-only actions, additional theme accents.
+- **Localization polish:** plural-aware/English message catalog refinements, additional languages, localized date/number formatting.
+- **UI automation:** headless/visual tests for key flows and screenshot generation (including light theme and English captures).
 
 ### Mid term
 - **Registry and updates:** optional authenticated registries/credential integration, scan cache with TTL and conditional ETags, better multi-arch handling, pull progress streaming, update policy hints (e.g., pinned digests).
@@ -129,7 +135,7 @@ Themes are ordered roughly by expected value. None of these items are guaranteed
 - **Security:** image vulnerability scanning integration (e.g., Trivy/Grype if installed), seccomp/AppArmor/user-namespace checks, audit history and export (JSON/Markdown).
 - **Events/audit:** event triggers (toast/desktop notification for die/OOM/health events), persisted activity log with rotation, diagnostics export bundle.
 - **Networking/volumes:** connect/disconnect containers to networks, volume backup/restore helpers, usage links between volumes/networks and containers.
-- **Cross-platform validation and packaging:** tested macOS/Windows builds, Linux desktop entry/Flatpak/AppImage or distro packages, macOS `.app` bundle, Windows installer.
+- **Cross-platform validation and packaging:** tested macOS/Windows builds (including system theme/locale following), Linux desktop entry/Flatpak/AppImage or distro packages, macOS `.app` bundle, Windows installer.
 
 ### Longer term / exploratory
 - **Engine API backend option:** optional direct Docker/Podman API mode for streaming stats and events without CLI spawn, while retaining CLI compatibility.
@@ -138,18 +144,14 @@ Themes are ordered roughly by expected value. None of these items are guaranteed
 - **Kubernetes:** out of scope for the near term; would be a separate module with its own resource model.
 - **Plugin/preset ecosystem:** shareable runbooks, import/export of presets and stack definitions.
 
-## 5. UI localization
+## 5. Themes and language
 
-**Current state (v0.1.0):** the application UI is **Simplified Chinese only**. There is no language setting, no message catalog, and no English UI. This is intentional for the first release: the product and documentation were stabilized first. Documentation is already bilingual (English and Simplified Chinese).
+**Current state (v0.1.0):** theme and language switching shipped in the standalone Settings dialog.
 
-**What localization will require:**
-
-1. A message catalog abstraction (for example keyed `t("containers.run")` lookups with English and Chinese resources) and a runtime locale stored in config.
-2. Replacing inline Chinese string literals across `views/`, `actions.rs`, and backend error messages. Backend errors currently combine raw engine stderr (English) with Chinese framing; those framing strings need keys while raw stderr stays untranslated.
-3. A language selector in Settings and handling for date/time and number formatting.
-4. Updating screenshots and documentation UI-label glosses once an English UI exists.
-
-Until this lands, English readers can use this documentation (Chinese labels are quoted with English glosses) while navigating the Chinese UI.
+- **Themes:** `theme` accepts `system` (default), `dark` (Deep Ocean), or `light` (Morning Mist). Dark and Light apply immediately and persist; Follow system reads the OS window appearance and reacts to live appearance changes. Palette tokens live in `theme.rs` and are read at render time, so switching updates every surface.
+- **Languages:** `language` accepts `system` (default), `zh`, or `en`. Follow system treats OS locales starting with `zh` as Chinese and everything else as English. UI labels, dialogs, toasts, engine messages, audit findings, update results, audit/update failure details, and built-in preset names all switch immediately; derived in-memory results are regenerated (snapshot refresh, audit re-run, update re-scan). Historical activity-log entries and toasts keep their recorded language, and user-provided names/presets are not translated.
+- **Implementation:** `t("简体中文")` / `tf!("… {} …", args)` / `tr(&str)` lookups into a sorted static English table generated in `src/i18n_en.rs`, backed by `LanguageMode`/`Lang` and `sys-locale`. See [Architecture: Internationalization](architecture.md#57-internationalization-i18nrs-i18n_enrs) and [Theme](architecture.md#53-theme-and-design-tokens).
+- **Not yet:** additional languages, plural-aware catalogs, localized date/number formats, live OS-locale watching (theme Follow system is live; language Follow system is sampled on startup/selection), custom themes/accents, and screenshots refreshed for the light/English UI.
 
 ## 6. Non-goals
 

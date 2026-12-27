@@ -2,6 +2,8 @@ use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::{Image, format_bytes, humanize_epoch, relative_from_epoch, short_id};
 use crate::backend::registry::UpdateStatus;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
@@ -103,18 +105,24 @@ impl Whaler {
             for (n, title, desc) in [
                 (
                     "01",
-                    "读取本地摘要",
-                    "从 docker / podman images 获取每个镜像的仓库摘要（sha256）。没有摘要的本地构建镜像会被标记为「仅本地」。",
+                    t("读取本地摘要"),
+                    t(
+                        "从 docker / podman images 获取每个镜像的仓库摘要（sha256）。没有摘要的本地构建镜像会被标记为「仅本地」。",
+                    ),
                 ),
                 (
                     "02",
-                    "查询远程 Manifest",
-                    "并发访问标准 Registry v2 API（Docker Hub、GHCR、Quay、私有仓库等），自动完成匿名 Bearer 认证并读取最新摘要。",
+                    t("查询远程 Manifest"),
+                    t(
+                        "并发访问标准 Registry v2 API（Docker Hub、GHCR、Quay、私有仓库等），自动完成匿名 Bearer 认证并读取最新摘要。",
+                    ),
                 ),
                 (
                     "03",
-                    "对比并给出建议",
-                    "摘要一致即最新；不一致则提示有可用更新，并支持一键拉取单个或全部更新。检查过程只读，不会改动本地镜像。",
+                    t("对比并给出建议"),
+                    t(
+                        "摘要一致即最新；不一致则提示有可用更新，并支持一键拉取单个或全部更新。检查过程只读，不会改动本地镜像。",
+                    ),
                 ),
             ] {
                 steps = steps.child(
@@ -160,13 +168,13 @@ impl Whaler {
                 .child(empty_state(
                     "refresh-cw",
                     theme::amber(),
-                    "镜像更新雷达",
-                    "对比本地镜像与远程仓库的最新摘要，提前发现可拉取的安全更新与版本迭代",
+                    t("镜像更新雷达"),
+                    t("对比本地镜像与远程仓库的最新摘要，提前发现可拉取的安全更新与版本迭代"),
                 ))
                 .child(steps)
                 .child(
                     div().mt(px(14.)).child(
-                        btn_primary("updates-start-scan", Some("refresh-cw"), "开始检查更新")
+                        btn_primary("updates-start-scan", Some("refresh-cw"), t("开始检查更新"))
                             .on_click(cx.listener(|this, _, _, cx| this.scan_updates(cx))),
                     ),
                 );
@@ -206,10 +214,7 @@ impl Whaler {
                     .text_size(px(12.))
                     .text_color(theme::blue())
                     .child(icon("loader-circle").size(px(16.)))
-                    .child(format!(
-                        "正在并发检查 {} 个镜像，部分仓库可能因网络或限流而超时（单个请求最长 7 秒）…",
-                        all.len()
-                    ))
+                    .child(tf!("正在并发检查 {} 个镜像，部分仓库可能因网络或限流而超时（单个请求最长 7 秒）…", all.len()))
                     .into_any_element(),
             );
         }
@@ -239,26 +244,23 @@ impl Whaler {
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme::text())
                                         .child(if available.is_empty() {
-                                            "所有镜像均为最新（或无法比较）".to_string()
+                                            t("所有镜像均为最新（或无法比较）").to_string()
                                         } else {
-                                            format!("发现 {} 个可更新的镜像", available.len())
+                                            tf!("发现 {} 个可更新的镜像", available.len())
                                         }),
                                 )
                                 .child(
                                     div()
                                         .text_size(px(11.5))
                                         .text_color(theme::muted())
-                                        .child(format!(
-                                            "上次检查：{} · 只读对比本地与远程仓库摘要，不会修改本地镜像",
-                                            self.updates_last_scan
+                                        .child(tf!("上次检查：{} · 只读对比本地与远程仓库摘要，不会修改本地镜像", self.updates_last_scan
                                                 .map(|t| format!("{} ({})", relative_from_epoch(t), humanize_epoch(t)))
-                                                .unwrap_or_else(|| "—".into())
-                                        )),
+                                                .unwrap_or_else(|| "—".into()))),
                                 ),
                         )
                         .when(selected_count > 0, |d| {
                             d.child(
-                                btn_primary("updates-pull-all", Some("download"), format!("全部拉取 ({selected_count})"))
+                                btn_primary("updates-pull-all", Some("download"), tf!("全部拉取 ({})", selected_count))
                                     .on_click(cx.listener(|this, _, _, cx| this.ask_pull_all_updates(cx))),
                             )
                         }),
@@ -269,10 +271,10 @@ impl Whaler {
                         .items_stretch()
                         .gap(px(10.))
                         .w_full()
-                        .child(stat(selected_count, "可更新", "arrow-up-right", theme::amber()))
-                        .child(stat(up_to_date, "已是最新", "circle-check", theme::green()))
-                        .child(stat(local_only, "仅本地（无法比较）", "hard-drive", theme::faint()))
-                        .child(stat(failed, "检查失败", "triangle-alert", theme::red())),
+                        .child(stat(selected_count, t("可更新"), "arrow-up-right", theme::amber()))
+                        .child(stat(up_to_date, t("已是最新"), "circle-check", theme::green()))
+                        .child(stat(local_only, t("仅本地（无法比较）"), "hard-drive", theme::faint()))
+                        .child(stat(failed, t("检查失败"), "triangle-alert", theme::red())),
                 )
                 .into_any_element(),
         );
@@ -296,7 +298,7 @@ impl Whaler {
                         .text_size(px(10.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme::faint())
-                        .child("镜像"),
+                        .child(t("镜像")),
                 )
                 .child(
                     div()
@@ -305,7 +307,7 @@ impl Whaler {
                         .text_size(px(10.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme::faint())
-                        .child("本地摘要"),
+                        .child(t("本地摘要")),
                 )
                 .child(div().w(px(22.)).flex_none())
                 .child(
@@ -315,7 +317,7 @@ impl Whaler {
                         .text_size(px(10.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme::faint())
-                        .child("远程摘要"),
+                        .child(t("远程摘要")),
                 )
                 .child(
                     div()
@@ -324,7 +326,7 @@ impl Whaler {
                         .text_size(px(10.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme::faint())
-                        .child("检查结果"),
+                        .child(t("检查结果")),
                 )
                 .child(
                     div()
@@ -334,15 +336,15 @@ impl Whaler {
                         .text_size(px(10.5))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme::faint())
-                        .child("操作"),
+                        .child(t("操作")),
                 ),
         );
         if all.is_empty() {
             table = table.child(empty_state(
                 "layers",
                 theme::faint(),
-                "没有镜像",
-                "先拉取一个镜像再运行更新检查",
+                t("没有镜像"),
+                t("先拉取一个镜像再运行更新检查"),
             ));
         }
         for (i, img) in all.iter().enumerate() {
@@ -360,7 +362,7 @@ impl Whaler {
                     UpdateStatus::UpToDate => (
                         pill_icon(
                             "circle-check",
-                            "已是最新",
+                            t("已是最新"),
                             theme::green(),
                             theme::green_soft(),
                         ),
@@ -370,7 +372,7 @@ impl Whaler {
                     UpdateStatus::UpdateAvailable => (
                         pill_icon(
                             "arrow-up-right",
-                            "有可用更新",
+                            t("有可用更新"),
                             theme::amber(),
                             theme::amber_soft(),
                         ),
@@ -378,14 +380,14 @@ impl Whaler {
                         theme::amber().opacity(0.9),
                     ),
                     UpdateStatus::LocalOnly => (
-                        pill("仅本地", theme::faint(), theme::surface2()),
+                        pill(t("仅本地"), theme::faint(), theme::surface2()),
                         r.message.clone(),
                         theme::faint(),
                     ),
                     UpdateStatus::Error => (
                         pill_icon(
                             "triangle-alert",
-                            "检查失败",
+                            t("检查失败"),
                             theme::red(),
                             theme::red_soft(),
                         ),
@@ -394,8 +396,8 @@ impl Whaler {
                     ),
                 },
                 None => (
-                    pill("待检查", theme::faint(), theme::surface2()),
-                    "尚未检查此镜像，点击右侧「检查」重试".into(),
+                    pill(t("待检查"), theme::faint(), theme::surface2()),
+                    t("尚未检查此镜像，点击右侧「检查」重试").into(),
                     theme::faint(),
                 ),
             };
@@ -412,7 +414,7 @@ impl Whaler {
                 .unwrap_or(false)
             {
                 action = action.child(
-                    btn_primary_sm(format!("update-pull-{i}"), Some("download"), "拉取更新")
+                    btn_primary_sm(format!("update-pull-{i}"), Some("download"), t("拉取更新"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.pull_single_update(&img_pull, cx);
                         })),
@@ -422,7 +424,11 @@ impl Whaler {
                     btn_secondary_sm(
                         format!("update-recheck-{i}"),
                         Some("rotate-cw"),
-                        if up.is_none() { "检查" } else { "重试" },
+                        if up.is_none() {
+                            t("检查")
+                        } else {
+                            t("重试")
+                        },
                     )
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.recheck_single_update(&img_check, cx);
@@ -590,10 +596,10 @@ impl Whaler {
                 .py(px(11.))
                 .text_size(px(11.))
                 .text_color(theme::faint())
-                .child(format!("共 {} 个镜像 · 已检查 {} 个", all.len(), checked))
-                .child(
+                .child(tf!("共 {} 个镜像 · 已检查 {} 个", all.len(), checked))
+                .child(t(
                     "拉取更新后需重新创建容器才会使用新镜像；仅本地镜像没有远程仓库摘要，无法比较",
-                ),
+                )),
         );
         children.push(table.into_any_element());
 

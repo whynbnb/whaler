@@ -31,7 +31,7 @@ Whaler 是一个单进程 GPUI 桌面应用，后端为运行在后台线程上�
 - **低资源占用**：没有旁路守护进程、数据库或网络监听，只有一个 JSON 配置文件。
 - **易于修改**：模块小而清晰，使用朴素数据结构、同步后端函数，并按页面组织视图代码。
 
-v0.1.0 的非目标包括嵌入式 PTY 终端、Compose 文件解析与部署、镜像构建、Kubernetes 集成与应用内多语言。
+v0.1.0 的非目标包括嵌入式 PTY 终端、Compose 文件解析与部署、镜像构建与 Kubernetes 集成。
 
 ## 2. 技术栈与仓库结构
 
@@ -44,6 +44,7 @@ v0.1.0 的非目标包括嵌入式 PTY 终端、Compose 文件解析与部署、
 | 序列化 | `serde` + `serde_json`，用于配置、CLI JSON 与测试 |
 | 时间 | `chrono` |
 | 配置目录 | `dirs` 6 |
+| 系统语言 | `sys-locale` 0.3（驱动“跟随系统”语言选项） |
 | 命令行引号解析 | `shell-words` 1.1（全局参数、启动命令词法切分） |
 | 文本编辑 | `unicode-segmentation`（按字素移动光标） |
 | 日志 | `log` + `env_logger`（默认过滤级别 `warn`） |
@@ -65,7 +66,9 @@ v0.1.0 的非目标包括嵌入式 PTY 终端、Compose 文件解析与部署、
     ├── app.rs                # Whaler 状态、Page/Modal/Drawer/Toast 模型、根 Render 实现
     ├── actions.rs            # 全部状态迁移、异步任务、流与刷新逻辑
     ├── assets.rs             # AssetSource、内嵌字体、icon() 辅助（优先直接使用数据）
-    ├── theme.rs              # 深海夜色颜色 token 与字体族名
+    ├── theme.rs              # ThemeMode + 深海夜色/晨雾双色板、语义颜色 token、字体族名
+    ├── i18n.rs               # LanguageMode、t()/tr()/tf! 辅助与语言解析
+    ├── i18n_en.rs            # 生成的排序英文翻译表与测试
     ├── charts.rs             # Canvas 绘制资源曲线、评分环、迷你曲线
     ├── widgets.rs            # 按钮、徽章、卡片、复选框、开关、输入框、键值行、代码块
     ├── input.rs              # 自绘单行 TextInput 实体 + Element + 输入处理器
@@ -77,7 +80,8 @@ v0.1.0 的非目标包括嵌入式 PTY 终端、Compose 文件解析与部署、
     │   ├── containers.rs
     │   ├── container_detail.rs
     │   ├── images.rs / volumes.rs / networks.rs / stacks.rs / pods.rs
-    │   ├── cleanup.rs / security.rs / updates.rs / events.rs / settings.rs
+    │   ├── cleanup.rs / security.rs / updates.rs / events.rs
+    │   ├── settings.rs       # 独立弹出的设置界面（外观/语言、引擎连接、刷新、模板、关于）
     └── backend/
         ├── mod.rs
         ├── models.rs         # 领域类型、大小/时间解析、格式化、RunSpec、模板、AppConfig
@@ -145,21 +149,22 @@ cx.spawn(async move |this, cx| loop {
 
 | 分组 | 字段 | 说明 |
 | --- | --- | --- |
-| 配置 | `config: AppConfig` | 持久化；`active_profile` 标识当前引擎。`active()` 回退到第一个已启用配置或第一个配置。 |
+| 配置 | `config: AppConfig` | 持久化；包含 `active_profile`、`theme` 与 `language`。`active()` 回退到第一个已启用配置或第一个配置。 |
 | 快照 | `snapshot: Snapshot`、`initial_loaded`、`loading`、`refreshing`、`last_updated`、`generation` | 仅首次快照前 `loading` 为真；`refreshing` 控制顶栏强调色。 |
 | 调度 | `pending_tasks`、`next_auto_refresh`、`epoch` | 见线程规则。`next_auto_refresh` 为 `Instant`。 |
 | 历史 | `cpu_history: VecDeque<f32>`、`mem_history: VecDeque<u64>` | 容量 48；在 `apply_snapshot` 中追加。 |
-| 页面导航 | `page: Page` | 共 12 个页面，默认工作台。 |
+| 页面导航 | `page: Page` | 共 11 个页面，默认工作台。设置是弹窗，不再是 `Page`。 |
 | 搜索/筛选 | `query`、`search_input: Entity<TextInput>`、`_search_sub`、`container_filter`、`image_filter`、`events_filter`、`audit_filter` | 共享一个页面搜索输入框；导航、打开容器与切换配置时清空 query。 |
 | 容器选择/焦点 | `selected_containers: HashSet<String>`、`focus: Option<ContainerFocus>`、`terminal_sub: Option<Subscription>` | 焦点持有终端 `Entity<TextInput>` 及其订阅。 |
 | 更新 | `updates: HashMap<String, UpdateResult>`、`updates_scanning`、`updates_last_scan` | 键为 `"{image.id}|{image.reference()}"`。 |
 | 巡检 | `audit: Option<AuditReport>`、`audit_loading`、`audit_errors` | 内存态；受 epoch 保护。 |
 | 事件 | `events: Vec<EventItem>`、`event_stream: Option<LineStream>`、`event_seen`、`events_following` | 最新在前；最多 500 条。 |
 | 清理 | `cleanup_sel: CleanupSelection` | 仅 UI 状态，不持久化。 |
-| 浮层 | `engine_menu_open`、`modal: Modal`、`modal_subs: Vec<Subscription>`、`drawer: Option<Drawer>`、`pending_focus: Option<FocusHandle>` | 同时最多一个弹窗、一个抽屉；引擎菜单独立。 |
+| 浮层 | `engine_menu_open`、`settings_open`、`modal: Modal`、`modal_subs: Vec<Subscription>`、`drawer: Option<Drawer>`、`pending_focus: Option<FocusHandle>` | 同时最多一个弹窗、一个抽屉；引擎菜单与设置界面独立；弹窗可叠在设置界面之上。 |
+| 外观同步 | `appearance_sub: Option<Subscription>`、`applied_theme_mode: Option<ThemeMode>` | 首次渲染时注册的操作系统外观观察者，以及上次应用到窗口外观的模式。 |
 | 反馈 | `toasts: Vec<Toast>`、`toast_seq`、`activity: Vec<ActivityEntry>` | ID 单调递增（`u64`）。 |
 
-`Page` 是枚举（`Dashboard`、`Containers`、`Images`、`Volumes`、`Networks`、`Stacks`、`Pods`、`Cleanup`、`Security`、`Updates`、`Events`、`Settings`），提供 `title`、`subtitle`、`icon`、`nav_id` 方法，以及侧边栏分组常量。
+`Page` 是枚举（`Dashboard`、`Containers`、`Images`、`Volumes`、`Networks`、`Stacks`、`Pods`、`Cleanup`、`Security`、`Updates`、`Events`），提供 `title`、`subtitle`、`icon`、`nav_id` 方法，以及侧边栏分组常量。`title`/`subtitle` 每次渲染时都通过 `i18n::t` 解析。
 
 ### 4.2 `ContainerFocus`
 
@@ -199,6 +204,8 @@ cx.spawn(async move |this, cx| loop {
 
 `open_*` 辅助函数负责创建输入框、设置弹窗、注册订阅并写入 `pending_focus`。`Render::render` 最开始会取出待聚焦句柄并调用 `window.focus(&handle, cx)`。这样既绕开了许多状态迁移闭包（尤其是命令面板执行与异步任务完成）没有 `Window` 的限制，也保证了首个输入框的一致自动聚焦。
 
+设置界面**不是** `Modal` 变体：它由 `settings_open: bool` 控制，并在 `views/settings.rs` 中用独立的 `render_settings_modal`（id 为 `settings-panel`）渲染。它位于抽屉之上、`Modal` 之下，因此从设置中打开的弹窗（添加连接、运行容器/新建模板）关闭后会回到仍处于打开状态的设置界面。`open_settings` 会关闭引擎菜单与抽屉；`close_overlay` 按 弹窗 → 设置界面 → 抽屉 → 引擎菜单 → 容器详情焦点 的顺序关闭。
+
 `ConfirmAction` 集中管理破坏性操作，使通用确认弹窗在确认后可以统一分发：
 
 ```
@@ -217,7 +224,8 @@ PullAllUpdates(Vec<String>)
 
 - `Drawer`：`Image { image, detail, loading, error }`、`Volume(Volume)`、`Network(Network)`、`Pod(Pod)`、`Activity`。镜像详情加载是由 `open_image_drawer` 启动的异步任务；其余抽屉直接使用快照中已有数据。
 - 引擎菜单：用布尔值 `engine_menu_open` 控制。当前实现是根级浮层（`render_engine_menu`），定位在引擎切换器下方，并带全窗口点击捕获层，避免被侧边栏滚动容器裁剪。
-- 命令面板：命令列表由 `palette_items()` 按需生成，`palette_filtered(cx)` 使用实时输入值过滤。空查询只返回前 8 条；输入查询后，以空白分隔的每个关键词都必须命中标题、副标题、分类与 id 拼接成的小写字符串。执行时按静态 id（`nav:*`、`act:*`）匹配。
+- 命令面板：命令列表由 `palette_items()` 按需生成，`palette_filtered(cx)` 使用实时输入值过滤。空查询只返回前 8 条；输入查询后，以空白分隔的每个关键词都必须命中标题、副标题、分类与 id 拼接成的小写字符串。执行时按静态 id（`nav:*`、`act:*`）匹配。`act:settings` 调用 `open_settings`；“设置”分类下同时列出设置与添加引擎连接（`act:add-profile`）。
+- 设置界面：由 `open_settings` 从侧边栏“偏好”项/底部连接卡、引擎菜单、离线卡片或命令面板打开。浮层在外部点击时关闭；面板阻止冒泡；`Esc` 通过 `close_overlay` 关闭（若其上有弹窗则先关闭弹窗并回到设置界面）。
 
 ### 4.5 搜索输入框订阅
 
@@ -229,28 +237,33 @@ PullAllUpdates(Vec<String>)
 
 `impl Render for Whaler`：
 
-1. 消费 `pending_focus` 并调用 `window.focus`。
-2. 更新原生窗口标题：`Whaler · {页面标题} — {当前配置名称}`。
-3. 构建根 `div`：
+1. 调用 `sync_theme(window, cx)`：首次渲染时注册 `cx.observe_window_appearance(...)`；每次渲染核对持久化的 `theme` 模式（模式变化时设置/清除平台窗口外观，在跟随系统模式下读取 `window.appearance()`），并在解析出的色板变化时调用 `theme::set_variant(...)`。这一步在任何元素构建之前完成，因此本帧所有 `theme::*` 读取都使用正确色板。
+2. 消费 `pending_focus` 并调用 `window.focus`。
+3. 更新原生窗口标题：`Whaler · {页面标题或“设置”} — {当前配置名称}`。
+4. 构建根 `div`：
    - `key_context("WhalerRoot")`，监听 `OpenPalette`、`RefreshEngine`、`CloseOverlay` 动作；
    - 相对定位、全尺寸、主题背景/文字/字体、隐藏溢出；
-   - 子节点顺序：侧边栏、主列（顶栏 + 页面）、引擎菜单浮层（打开时）、抽屉浮层（存在时）、弹窗浮层（存在时）、Toast。
-4. 浮层使用 `absolute().inset_0()`，依靠文档顺序决定层级。面板阻止点击冒泡，因此浮层上的外部点击处理只在遮罩区域触发。
+   - 子节点顺序：侧边栏、主列（顶栏 + 页面）、引擎菜单浮层（打开时）、抽屉浮层（存在时）、设置界面浮层（`settings_open` 时）、弹窗浮层（存在时）、Toast。
+5. 浮层使用 `absolute().inset_0()`，依靠文档顺序决定层级。面板阻止点击冒泡，因此浮层上的外部点击处理只在遮罩区域触发。
 
 ### 5.2 页面分发
 
 `views/mod.rs::render_page` 根据引导/离线状态做前置判断：
 
-- 设置页始终渲染（便于修复连接问题）。
 - 首次快照前（`!initial_loaded`）显示加载页。
-- 加载完成但引擎离线时显示离线卡片。
-- 其他情况按 `page` 分发：工作台、容器（根据 `focus` 显示列表或详情）、镜像、数据卷、网络、应用栈、Pods、资源清理、安全巡检、镜像更新、事件流、设置。
+- 加载完成但引擎离线时显示离线卡片；其中的**打开连接设置**按钮会打开设置界面（设置界面由根渲染，不依赖页面分发，因此在任何页面都可用）。
+- 其他情况按 `page` 分发：工作台、容器（根据 `focus` 显示列表或详情）、镜像、数据卷、网络、应用栈、Pods、资源清理、安全巡检、镜像更新、事件流。
 
 视图方法形如 `fn render_xxx(&self, cx: &mut Context<Self>) -> AnyElement`。它们接收 `&self`，因为所有交互都通过 `cx.listener` 闭包完成，事件发生时闭包会收到 `&mut Whaler`。元素使用 GPUI 的类 Tailwind `Styled`/`FluentBuilder` API 组合；模块边界使用 `AnyElement` 简化异构子元素。
 
 ### 5.3 主题与设计 token
 
-`theme.rs` 暴露返回 `Rgba` 的颜色函数（背景层 `bg`、`sidebar`、`surface`、`surface2`、`surface3`、`surface_hover`；边框；文字层级；强调色；`state_color/state_soft` 辅助）。界面字体为 `IBM Plex Sans`，等宽字体为 `JetBrains Mono`。共享组件位于 `widgets.rs`：
+`theme.rs` 暴露基于当前运行时色板的语义颜色函数：
+
+- `ThemeMode`（默认 `System`，可选 `Dark`、`Light`；serde 小写）持久化在 `AppConfig.theme`。`ThemeVariant`（`Dark | Light`）是解析后的色板；`resolve_variant(mode, system_dark)` 为纯函数并有单元测试。`apply_mode`/`set_variant`/`variant` 读写进程级 `AtomicU8`（GPUI 在主线程渲染与修改 UI 状态，因此安全）。
+- **深海夜色**（深色）保留原有低眩光配色；**晨雾**（浅色）使用近白表面、石板色文字与更深的青绿强调色以保证对比度。两套色板都定义背景层（`bg`、`sidebar`、`surface`、`surface2`、`surface3`、`surface_hover`）、边框、文字层级、强调色与柔和变体，以及语义辅助函数，例如 `code_bg`/`code_text`、`overlay`、`nav_active_bg`/`nav_active_border`、`accent_surface`、`hero_bg_start`/`hero_bg_end`/`hero_border`、`brand_end`/`brand_ink`、`error_text`、`engine_color(kind)`、`grade_color(score)` 与 `state_color`/`state_soft`。
+- `Render::render` 中的 `sync_theme` 结合 `window.appearance()` 解析模式；跟随系统会注册 `cx.observe_window_appearance` 并响应系统外观变化。显式深色/浅色在每次模式变化时调用一次 `cx.set_window_appearance(Some(...))`；跟随系统用 `None` 清除覆盖。在设置中切换会执行 `set_theme_mode` → 保存配置 → `apply_theme` → `cx.notify()`，下次渲染时所有位置（包括 canvas 绘制闭包）都会读取新色板。
+- 界面字体为 `IBM Plex Sans`，等宽字体为 `JetBrains Mono`。`theme.rs` 外不再硬编码 `rgb(...)`；`input.rs` 的选区使用 `theme::accent().opacity(0.35)`。共享组件位于 `widgets.rs`：
 
 - `make_btn` 及便捷构造（`btn_primary`、`btn_secondary`、`btn_ghost`、`btn_soft_sm`、`btn_danger`、`btn_danger_ghost` 及 small 变体）
 - `icon_btn`、`icon_btn_disabled`、`pill`、`pill_icon`、`state_pill`、`dot`、`checkbox`、`toggle`
@@ -265,7 +278,7 @@ PullAllUpdates(Vec<String>)
 - **为什么必须显式设置 `text_color`：** GPUI 的 `Svg` 元素在绘制时读取的是**自身**解析样式中的 `style.text.color`，并不像文本那样从父级 `div().text_color(...)` 继承。因此 `icon()` 提供了默认颜色，调用方需要在 `Svg` 上链式 `.text_color(color)`（装饰性图标可使用中性默认色）。在彩色图标块或按钮中新增图标时，请写成 `icon(name).size(...).text_color(color)`。
 - **图标格式：** `assets/icons` 中的 Lucide 图标以 `stroke="#000000"` 与 `fill="none"` 提供，由 GPUI 渲染为 alpha 蒙版后着色。鲸鱼标志是同样处理的 Twemoji SVG。因为使用单色 alpha 蒙版，只有轮廓有效，多色 SVG 会被渲染成单色。
 - **字体：** `assets.rs` 通过 `include_bytes!` 内嵌 IBM Plex Sans Regular/SemiBold/Italic 与 JetBrains Mono Regular/Bold；`load_fonts(cx)` 在 `main` 中调用一次 `cx.text_system().add_fonts(...)`。中文字形依赖操作系统字体回退，不内置 CJK 字体。
-- **主题：** 界面只有一个深色主题（“深海夜色”）；`theme.rs` 为编译期常量，而不是运行时可切换的 token。
+- **主题：** 提供可运行时切换的两套色板（深色“深海夜色”与浅色“晨雾”）以及跟随系统，见[5.3](#53-主题与设计-token)。
 
 ### 5.5 自绘文本输入框（`input.rs`）
 
@@ -279,7 +292,7 @@ Whaler 不使用平台原生文本框。`TextInput` 是 GPUI 实体，实现 `Fo
 - 粘贴时换行替换为空格（单行输入框）；剪切/复制/粘贴使用 GPUI 剪贴板接口。
 - 发出 `InputEvent::{Change, Submit, Cancel, Up, Down}`。
 - 外观样式来自外层容器（`input_box` 设置字体族、字号与颜色）；占位符使用 `theme::faint()`，选区为半透明强调色，光标为强调色且仅在聚焦时绘制。
-- `set_value`（需要 `Window`）与 `set_value_silent`（不需要 `Window`）用于程序化更新内容。
+- `set_value`（需要 `Window`）、`set_value_silent`（不需要 `Window`）与 `set_placeholder` 用于程序化更新内容/占位符（切换语言时会刷新常驻输入框的占位符）。
 
 限制：仅单行；超出输入框宽度的长文本不会水平滚动（排版行会被元素边界裁剪）；没有撤销/重做；不支持按词移动光标。
 
@@ -292,6 +305,15 @@ Whaler 不使用平台原生文本框。`TextInput` 是 GPUI 实体，实现 `Fo
 - `sparkline(values, color)` 目前未被页面使用，保留给后续统计卡。
 - Canvas 闭包捕获复制的数据（`Vec<f32>`、`Vec<u64>`），不与渲染线程共享状态。
 
+### 5.7 国际化（`i18n.rs`、`i18n_en.rs`）
+
+- `LanguageMode`（默认 `System`，可选 `Zh`、`En`；serde 小写）持久化在 `AppConfig.language`；`Lang`（`Zh | En`）是解析后的界面语言，保存在进程级 `AtomicU8`。`resolve_language(mode, system)` 为纯函数并有单元测试。`system_language()` 调用 `sys_locale::get_locale()`，locale 以 `zh` 开头时视为中文，其余视为英文。
+- **以源字符串为键：** UI 代码通过 `crate::i18n` 调用 `t("简体中文")`（常量字符串）、`tf!("模板 {} 个", count)`（位置 `{}` 格式化：先翻译模板再替换参数）或 `tr(&runtime_string)`（用于内置模板名等持久化/动态字符串）。中文模式下 `t` 原样返回源字符串，英文模式下在 `i18n_en::translate` 中查找。`tf!` 是 crate 根导出的声明宏，用 `format!("{}", arg)` 求值参数并调用 `format_template`；后者只支持位置 `{}` 占位符（格式说明在调用处预先格式化）。
+- `i18n_en.rs` 保存按 key 排序的 `static EN: &[(&str, &str)]` 表（840+ 条目），由翻译目录生成并使用二分查找。单元测试断言表有序、非空、每条 `{}` 数量一致，并验证若干已知翻译。视图、弹窗、后端错误、巡检发现、更新消息、引擎命令标签与占位符文本中的所有用户可见字符串都已包装；注释与代码标识符保持英文。
+- `Whaler::new` 在创建共享 `search_input` **之前**调用 `i18n::set_language(config.language)`，使占位符使用已保存语言。`set_language_mode` 保存配置、应用语言、更新常驻占位符（搜索框与容器终端）、刷新快照（重建引擎错误前缀与清理标签）、重新运行已有安全巡检并重新扫描已有更新雷达，使预先生成的消息使用新语言。已有活动日志与 Toast 保留记录时的语言。
+- 内置模板以规范简体中文保存，渲染时用 `tr(...)` 翻译；自定义模板与配置名称属于用户数据，不翻译。
+- i18n/主题/配置测试位于 `i18n.rs`、`i18n_en.rs`、`theme.rs` 与 `backend/config.rs`（语言解析、模板替换、排序表、占位符一致性、主题模式解析、旧配置默认值）。
+
 ## 6. 后端数据模型与配置
 
 ### 6.1 领域类型（`backend/models.rs`）
@@ -301,8 +323,8 @@ Whaler 不使用平台原生文本框。`TextInput` 是 GPUI 实体，实现 `Fo
 | `EngineKind` | `Docker`、`Podman` | 序列化为小写；`binary()`、`display()`、`supports_pods()`、`accent()` |
 | `Profile` | `id`、`name`、`kind`、`binary`、`args: Vec<String>`、`enabled` | `exec_args()` 去除首尾空白并丢弃空参数 |
 | `RunSpec` | image/name/ports/env/volumes/command/restart/network/working_dir/memory/cpus/privileged/auto_remove/publish_all | `args()` 构建 argv；`preview(&Profile)` 生成带 shell 引号的展示命令 |
-| `Preset` | `id`、`name`、`description`、`spec: RunSpec`、`builtin` | 四个内置模板由 `Preset::defaults()` 生成 |
-| `AppConfig` | `profiles`、`active_profile`、`refresh_secs`、`presets` | Serde 默认值支持缺字段或较旧文件 |
+| `Preset` | `id`、`name`、`description`、`spec: RunSpec`、`builtin` | 四个内置模板由 `Preset::defaults()` 以规范中文生成；显示时通过 `tr()` 翻译内置名称 |
+| `AppConfig` | `profiles`、`active_profile`、`refresh_secs`、`presets`、`theme: ThemeMode`、`language: LanguageMode` | Serde 默认值支持缺字段或较旧文件；`theme`/`language` 默认为 `system` |
 | `Port` | `host_ip`、`host_port`、`container_port`、`protocol` | `short()`、`host_binding()`、`public()` |
 | `Container` | id、name、image、image_id、command、state、status、health、created/created_ts、ports、labels、networks、mounts、size、pod | `project()` / `service()` 同时读取两种引擎的 Compose 标签；`is_running()`、`is_active()`、`state_label()`、`ports_text()` |
 | `ContainerDetail` | id/name/image/image_id、command/entrypoint、created、状态标记、pid/exit/error/时间、health、restart_count、user、working_dir、hostname、env、labels、ports、mounts、networks、`host: HostPolicy`、raw JSON | 由 inspect 生成，见 `inspect_container` |
@@ -322,13 +344,14 @@ Whaler 不使用平台原生文本框。`TextInput` 是 GPUI 实体，实现 `Fo
 
 **大小解析细节：** `parse_human_size` 同时接受十进制单位（`kB/MB/GB/TB`）与二进制单位（`KiB/MiB/GiB/TiB`），会去掉类似 ` (42%)` 的后缀，并把 `N/A`/`-` 视为 0。`format_bytes` 始终使用十进制单位格式化。因此从 Docker 的二进制 `KiB` 输出解析后再由 Whaler 格式化，会出现十进制标签；体积只用于展示，不用于精确核算。
 
-**相对时间：** 不足 1 分钟显示“刚刚”；不足 1 小时显示分钟；不足 24 小时显示小时；其余显示天数。
+**相对时间：** 不足 1 分钟显示“刚刚”；不足 1 小时显示分钟；不足 24 小时显示小时；其余显示天数。这些标签与状态标签在调用/渲染时通过 `t()` 解析，因此会跟随当前语言。
 
 ### 6.2 配置生命周期（`backend/config.rs`）
 
 - `config_dir()` = `dirs::config_dir()/whaler`（回退 `.whaler`）；`config_path()` = `config_dir()/config.json`。
 - `load_config()` 读取并反序列化 JSON。解析失败时打印警告，将原始内容复制到 `config.invalid.json`，并返回 `AppConfig::default()`。
-- 每次加载都会运行 `sanitize()`：配置列表为空 → 默认配置；`binary` 为空 → 引擎默认值；当前 id 不存在 → 第一个已启用配置或第一个配置；刷新间隔不是 `0` 或 `2..=120` → 重置为 5。
+- 每次加载都会运行 `sanitize()`：配置列表为空 → 默认配置；`binary` 为空 → 引擎默认值；当前 id 不存在 → 第一个已启用配置或第一个配置；刷新间隔不是 `0` 或 `2..=120` → 重置为 5。缺少 `theme`/`language` 时由 serde 默认值补为 `system`；写入未知枚举值会像其他非法 JSON 一样解析失败。
+- 主题与语言变更会由 `set_theme_mode`/`set_language_mode` 立即调用 `save_config`。
 - `save_config()` 创建目录、格式化 JSON 并写文件；失败由调用处以 Toast 文本呈现。
 - `new_profile()` 使用 `shell_words::split` 解析全局参数（失败则按空白切分）；id 为 `<kind>-<Unix 毫秒>`。
 - `new_preset()` 创建 id 为 `tpl-<Unix 毫秒>`、`builtin: false` 的用户模板。
@@ -340,6 +363,8 @@ profiles        docker-local（"Local Docker"，docker，[]，true）、
                 podman-local（"Local Podman"，podman，[]，true）
 active_profile  docker-local
 refresh_secs    5
+theme           system
+language        system
 presets         tpl-nginx、tpl-postgres、tpl-redis、tpl-uptime-kuma
 ```
 
@@ -579,12 +604,13 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 - 综合得分为容器得分的四舍五入平均值（零容器时为 100）。等级 A–E 阈值见功能指南。
 - 过期检测由界面完成：将报告中的容器 id/数量与当前快照比较。报告不保存配置哈希。
 - 单元测试覆盖：干净容器（100 分/A 级）、刻意构造的危险容器（多条高危、得分 < 30、凭据不泄漏到详情字符串）、敏感路径边界行为。
+- 巡检发现以当前界面语言生成（标题/详情/建议都经过 `t`/`tf!`）；切换语言时会重新运行已有巡检报告，使保存的文本匹配新语言。
 
 ## 11. 扩展配方
 
 ### 11.1 新增页面
 
-1. 在 `app.rs` 的 `Page` 中增加变体，实现 `title`、`subtitle`、`icon`、`nav_id`，并加入 `Page::PRIMARY_NAV`、`INSIGHT_NAV` 或设置页特例。
+1. 在 `app.rs` 的 `Page` 中增加变体，实现 `title`、`subtitle`、`icon`、`nav_id`（文本用 `t(...)` 翻译），并加入 `Page::PRIMARY_NAV` 或 `INSIGHT_NAV`。
 2. 如有需要，在 `views/chrome.rs::render_sidebar` 添加侧边栏徽章逻辑。
 3. 如有需要，在 `chrome.rs::topbar_actions` 中添加顶栏操作（增加 `Page::…` 分支）。
 4. 新建 `views/<page>.rs`，实现 `impl Whaler { pub(crate) fn render_<page>(&self, cx: &mut Context<Self>) -> AnyElement }`，在 `views/mod.rs` 注册模块并在 `render_page` 中增加分发分支。
@@ -595,7 +621,7 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 ### 11.2 新增顶栏按钮或命令面板命令
 
 - **按钮：** 在 `topbar_actions` 中添加带唯一 id 的 `btn_primary(...)`/`btn_secondary(...)`，并绑定 `on_click(cx.listener(|this, _, _, cx| this.some_method(cx)))`。
-- **命令面板：** 在 `palette_items` 中添加 `PaletteItem { id, title, subtitle, icon, category }`，并在 `palette_execute` 中匹配相同 id。使用 `nav:<page>` 或 `act:<name>` 命名。空查询只显示前 8 条，因此请把最常用的命令排在前面。
+- **命令面板：** 在 `palette_items` 中添加 `PaletteItem { id, title, subtitle, icon, category }`（所有可见文案用 `t(...)` 包装），并在 `palette_execute` 中匹配相同 id。使用 `nav:<page>` 或 `act:<name>` 命名。空查询只显示前 8 条，因此请把最常用的命令排在前面。
 
 ### 11.3 新增弹窗
 
@@ -641,12 +667,26 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 
 `parse_image_ref` 与 `fetch_remote_digest` 已覆盖标准 Registry v2 / OCI Distribution 端点及匿名 Bearer 认证。对于非标准仓库，请扩展 `parse_image_ref`（主机/端口判定、协议规则）与 `obtain_token` 中的 Bearer 处理，并补充引用解析单元测试；网络可用时再添加默认忽略的真实查询测试。
 
+### 11.10 新增或修改界面文案（i18n）
+
+1. 所有用户可见的简体中文文案都用 `t("…")`（静态）或 `tf!("… {} …", arg)`（位置参数）包装；持久化/运行时字符串在渲染时使用 `tr(...)`。除 `Preset::defaults()` 的规范数据和测试夹具外，UI/后端消息中不要留下裸中文。
+2. 在 `src/i18n_en.rs` 中添加简体中文源字符串及英文翻译（表必须按 key 排序，单元测试会强制检查），`{}` 占位符数量与顺序保持一致。
+3. 当一个英文词无法适配多个语境时（如字段标签与页面标题），使用不同的中文源字符串进行区分。
+4. `tf!` 模板中不要使用格式说明或命名占位符——在调用处预先格式化（如 `format!("{:.1}", x)`）。
+5. 如果文本会提前生成并保存在状态中，需要考虑切换语言后的处理（参考 `set_language_mode` 的刷新/重跑）或在渲染时使用 `tr(...)`。
+
+### 11.11 新增或修改主题颜色
+
+1. 在 `theme.rs` 的 `DARK` 与 `LIGHT` 两个 `Palette` 结构体中同时添加字段，并暴露语义访问函数。
+2. 将调用处所有硬编码 `rgb(...)`/`rgba(...)` 替换为访问函数；`theme.rs` 之外不应出现颜色字面量。
+3. 在两套主题下检查对比度（浅色主题需要更深的强调色/文字），并运行 `cargo test --lib`（包含主题模式解析测试）。
+
 ## 12. 取舍与后续演进
 
 - **CLI 优先 vs. Engine API：** CLI 调用可在不同 Docker/Podman 版本间保持一致，并继承引擎的上下文与凭据配置；代价是每次调用启动进程、`stats --no-stream` 通常需要一秒以上、文本解析存在细节差异，且无法流式获取统计/拉取进度。未来可在相同领域类型之后增加 HTTP API 或事件驱动的统计后端。
 - **单一根实体：** 所有状态集中在 `Whaler` 中，数据流直观且无需层层传递属性，但 `app.rs`、`actions.rs` 与视图文件较大。进一步增长时适合按领域拆分控制器，或让每个页面成为更小的 GPUI 实体。
 - **定时循环轮询流：** 简单稳健，日志/事件延迟最高约 300 ms。改由通道驱动的前台任务可降低延迟，但取消逻辑会更复杂。
-- **无运行时主题/多语言抽象：** 主题是一组函数；界面文字以内联简体中文为主。以后实现多语言时需要引入消息目录并替换字面量，见[路线图](roadmap.md#5-界面多语言)。
+- **全局色板与源字符串翻译表：** 主题颜色是基于进程级 `AtomicU8` 的函数，翻译是 `t()`/`tf!` 对静态排序表的查找（键为简体中文源字符串）。调用点简洁且无需管理 key，但假设渲染是单线程的，要求每个新的用户可见字符串都被包装并加入表中，也无法表达复数规则或同一源字符串的语境变体（必要时使用不同的中文源字符串区分）。活动日志/Toast 等提前生成的内存字符串不会在切换语言时被回溯翻译。
 - **派生数据仅存内存：** 巡检报告、更新结果、事件、活动与历史有意保持临时性；若持久化则需要设计 schema、版本与隐私策略。
 - **阻塞式 HTTP + 小型线程池：** 更新扫描优先简单可靠，尚未实现缓存、条件请求、分页或私有仓库认证，这些是自然的下一步。
 - **测试组合：** 纯逻辑有单元测试，真实引擎冒烟测试为可选项；v0.1.0 的 UI 交互为人工验证，清单见[开发指南](development.md#5-手动验收清单)。

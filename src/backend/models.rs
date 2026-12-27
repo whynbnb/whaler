@@ -1,3 +1,5 @@
+use crate::i18n::t;
+use crate::tf;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -294,6 +296,10 @@ pub struct AppConfig {
     pub refresh_secs: u64,
     #[serde(default = "Preset::defaults")]
     pub presets: Vec<Preset>,
+    #[serde(default)]
+    pub theme: crate::theme::ThemeMode,
+    #[serde(default)]
+    pub language: crate::i18n::LanguageMode,
 }
 
 fn default_profiles() -> Vec<Profile> {
@@ -318,6 +324,8 @@ impl Default for AppConfig {
             active_profile: default_active(),
             refresh_secs: default_refresh(),
             presets: Preset::defaults(),
+            theme: crate::theme::ThemeMode::default(),
+            language: crate::i18n::LanguageMode::default(),
         }
     }
 }
@@ -415,14 +423,14 @@ impl Container {
 
     pub fn state_label(&self) -> &'static str {
         match self.state.as_str() {
-            "running" => "运行中",
-            "exited" => "已停止",
-            "paused" => "已暂停",
-            "created" => "已创建",
-            "restarting" => "重启中",
-            "removing" => "删除中",
-            "dead" => "异常",
-            _ => "未知",
+            "running" => t("运行中"),
+            "exited" => t("已停止"),
+            "paused" => t("已暂停"),
+            "created" => t("已创建"),
+            "restarting" => t("重启中"),
+            "removing" => t("删除中"),
+            "dead" => t("异常"),
+            _ => t("未知"),
         }
     }
 
@@ -696,12 +704,12 @@ impl Pod {
 
     pub fn state_label(&self) -> &'static str {
         match self.status.to_ascii_lowercase().as_str() {
-            "running" => "运行中",
-            "degraded" => "降级",
-            "created" => "已创建",
-            "exited" | "stopped" => "已停止",
-            "paused" => "已暂停",
-            _ => "未知",
+            "running" => t("运行中"),
+            "degraded" => t("降级"),
+            "created" => t("已创建"),
+            "exited" | "stopped" => t("已停止"),
+            "paused" => t("已暂停"),
+            _ => t("未知"),
         }
     }
 }
@@ -943,17 +951,17 @@ pub fn relative_from_epoch(ts: i64) -> String {
     let now = chrono::Utc::now().timestamp();
     let diff = now - ts;
     if diff < 0 {
-        return "刚刚".into();
+        return t("刚刚").into();
     }
     let mins = diff / 60;
     if mins < 1 {
-        "刚刚".into()
+        t("刚刚").into()
     } else if mins < 60 {
-        format!("{mins} 分钟前")
+        tf!("{} 分钟前", mins)
     } else if mins < 1_440 {
-        format!("{} 小时前", mins / 60)
+        tf!("{} 小时前", mins / 60)
     } else {
-        format!("{} 天前", mins / 1_440)
+        tf!("{} 天前", mins / 1_440)
     }
 }
 

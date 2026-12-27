@@ -18,7 +18,8 @@ Welcome to the Whaler documentation. This index is the English entry point; the 
 | Engines | Docker CLI, Podman CLI (local or remote connections) |
 | Verified platform | Linux (KDE Wayland, Vulkan / RADV) |
 | Code-level platform support | Linux, macOS, Windows (macOS/Windows not hardware-verified in 0.1.0) |
-| UI language | Simplified Chinese only in 0.1.x |
+| UI language | Simplified Chinese, English (follows the system by default) |
+| UI theme | System / Dark (Deep Ocean) / Light (Morning Mist) |
 | Documentation languages | English, Simplified Chinese |
 | Config file | `~/.config/whaler/config.json` (Linux), `~/Library/Application Support/whaler/config.json` (macOS), `%APPDATA%\whaler\config.json` (Windows) |
 | License | Apache-2.0 |
@@ -30,7 +31,7 @@ Start with the **[User guide](user-guide.md)**:
 
 1. [Requirements and installation](user-guide.md#1-requirements-and-installation)
 2. [First launch and concepts](user-guide.md#2-first-launch-and-mental-model)
-3. [Pages and dialogs](user-guide.md#5-dashboard) — Dashboard, Containers, Images, Volumes, Networks, Stacks, Pods, Cleanup, Security, Updates, Events, Settings
+3. [Pages and dialogs](user-guide.md#5-dashboard) — Dashboard, Containers, Images, Volumes, Networks, Stacks, Pods, Cleanup, Security, Updates, Events, and the standalone Settings dialog
 4. [Run container form reference](user-guide.md#62-run-container-form-reference)
 5. [Keyboard shortcuts](user-guide.md#18-keyboard-shortcuts) and [limits reference](user-guide.md#19-limits-and-behavior-reference)
 6. [FAQ and troubleshooting](user-guide.md#20-faq-and-troubleshooting)
@@ -68,4 +69,4 @@ Read the **[Development guide](development.md)**:
 
 ## App language note
 
-Whaler’s UI text is Simplified Chinese in v0.1.0; no in-app language switch exists. The documentation uses Chinese labels with English glosses so English readers can map docs to the running app. See [Roadmap: UI localization](roadmap.md#5-ui-localization).
+Whaler’s UI supports Simplified Chinese and English; the default **Follow system** option picks Chinese when the OS locale starts with `zh` and English otherwise. Switch languages (and themes) in the standalone Settings dialog. Documentation quotes each Simplified Chinese label with its English gloss, matching the labels shown in either UI language. See [Roadmap: themes and language](roadmap.md#5-themes-and-language).

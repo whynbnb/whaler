@@ -7,14 +7,14 @@
 
 ![Whaler dashboard](docs/screenshots/dashboard.png)
 
-> **Note on languages:** this README and all detailed documentation are available in English and Simplified Chinese. The application UI itself is currently **Simplified Chinese only**; in-app localization is intentionally deferred for now (see the [roadmap](docs/en/roadmap.md)).
+> **Languages and themes:** this README and all detailed documentation are available in English and Simplified Chinese. The application UI can be switched between **Simplified Chinese and English** (or follow the system language), and between **dark and light themes** (or follow the system appearance) from the standalone Settings dialog.
 
 ## Why Whaler
 
 - **Two engines, one cockpit.** Docker and Podman differ in output formats, resource models, Pod support, and network details. Whaler normalizes both behind one consistent UI and lets you switch engines (or remote connections) from the sidebar.
 - **Beyond CRUD.** Whaler ships opinionated operations tooling: a Compose stack view, a cleanup center with reclaim estimates, a static security audit with scoring and hardening advice, an image update radar that compares Registry v2 manifest digests, and a keyboard-driven command palette.
 - **Local-first and transparent.** Every engine action is executed through the official `docker` / `podman` CLI and rendered as a real command preview. No daemon, no telemetry, no data leaves your machine except public registry digest lookups.
-- **Built for daily use.** GPU-rendered GPUI UI, live resource charts, follow-mode logs, event timeline, saved launch presets, activity history, and toasts — all in a low-glare dark theme.
+- **Built for daily use.** GPU-rendered GPUI UI, live resource charts, follow-mode logs, event timeline, saved launch presets, activity history, and toasts — with dark (“Deep Ocean”) and light (“Morning Mist”) themes that follow the system by default.
 
 ## Feature highlights
 
@@ -56,7 +56,14 @@
 - Live `docker events` / `podman events` timeline with a 2-hour prefill, pause/resume, reload, type filters, and click-through to containers.
 - Command palette (`Ctrl/⌘ + K`) with keyboard navigation, global refresh (`Ctrl/⌘ + R`), toasts, and an in-memory activity log.
 
+### Settings dialog, themes, and language
+- **Standalone Settings dialog** (sidebar Preferences → Settings, sidebar connection footer, engine menu, offline card, or command palette): engine connections, appearance, language, auto-refresh interval, launch templates, and about/config path in one popup.
+- **Theme switching:** Follow system / Dark (Deep Ocean) / Light (Morning Mist). Changes apply instantly and persist in `config.json` (`theme`).
+- **Language switching:** Follow system / Simplified Chinese / English. UI labels, dialogs, toasts, engine messages, audit findings, update results, and built-in preset names switch instantly and persist (`language`).
+
 ## Screenshots
+
+> Screenshots show the default Simplified Chinese dark UI; theme and language are switchable from the Settings dialog.
 
 | Containers | Container detail |
 | --- | --- |
@@ -75,7 +82,7 @@
 ### Requirements
 - A recent Rust toolchain (edition 2024; developed and verified with `rustc 1.103.0-nightly`).
 - Linux desktop dependencies required by GPUI (X11 or Wayland, Vulkan/EGL drivers, `libxcb`, `libxkbcommon`, `fontconfig`, `freetype`, etc. — see the [GPUI Get Started guide](https://gpui.rs/get-started)).
-- `docker` and/or `podman` CLI installed and reachable in `PATH`, with permission to talk to the engine. A CJK-capable system font is recommended because the current UI is Chinese.
+- `docker` and/or `podman` CLI installed and reachable in `PATH`, with permission to talk to the engine. A CJK-capable system font is recommended for the Simplified Chinese UI.
 - macOS and Windows are supported by GPUI and the backend has been written with them in mind, but **v0.1.0 has only been verified on Linux (KDE Wayland)**.
 
 ### Build and run
@@ -95,7 +102,7 @@ cargo build
 ### First launch
 1. Whaler starts with the **Local Docker** profile (or whichever connection was active last time).
 2. If the engine is reachable, the dashboard loads containers, images, volumes, networks, stats, and disk usage. If not, an offline card shows the engine error with retry and connection settings shortcuts.
-3. Open the engine switcher at the top of the sidebar to move between Docker and Podman, or choose **Add engine connection…** / **Settings → Add connection** to register remote engines.
+3. Open the engine switcher at the top of the sidebar to move between Docker and Podman, or open **Settings** (sidebar Preferences, connection footer, engine menu, or command palette) and use **Add connection** to register remote engines.
 4. Press `Ctrl/⌘ + K` to explore every page and common action from the command palette.
 
 ## Keyboard shortcuts
@@ -104,7 +111,7 @@ cargo build
 | --- | --- |
 | `Ctrl / ⌘ + K` | Open or close the command palette |
 | `Ctrl / ⌘ + R` | Refresh the active engine immediately |
-| `Esc` | Close modal, drawer, engine menu, or leave container detail |
+| `Esc` | Close modal, Settings dialog, drawer, engine menu, or leave container detail |
 | `↑` / `↓` | Move through command palette results |
 | `Enter` | Submit a form, execute the selected palette command, or run a terminal command |
 | `Ctrl / ⌘ + A / C / V / X` | Select all / copy / paste / cut in text inputs |
@@ -131,14 +138,14 @@ Highlights from the detailed docs:
 
 - **Version:** `0.1.0`
 - **Verified platform:** Linux (KDE Wayland, Vulkan via RADV). macOS and Windows are supported in code but not validated on real hardware yet.
-- **Application UI language:** Simplified Chinese only in this release. Documentation is maintained in English and Simplified Chinese. In-app i18n is intentionally not part of `0.1.x`.
+- **Application UI:** Simplified Chinese and English (follows the system language by default); dark “Deep Ocean” and light “Morning Mist” themes (follows the system appearance by default). Documentation is maintained in both languages.
 - **Engine support:** Docker and Podman via CLI; Pod features require Podman. Docker Hub access was blocked in the development network (the radar shows timeouts); GHCR lookups and the full engine flows were verified live against Docker 29.10.2 and Podman 6.2.1.
 
-See the [roadmap](docs/en/roadmap.md) for known limitations and planned work (PTY terminal, Compose file operations, image builds, container file browser, UI localization, and more).
+See the [roadmap](docs/en/roadmap.md) for known limitations and planned work (PTY terminal, Compose file operations, image builds, container file browser, and more).
 
 ## Configuration
 
-Whaler stores engine connections, the active profile, auto-refresh interval, and launch presets in a single JSON file:
+Whaler stores engine connections, the active profile, auto-refresh interval, launch presets, theme, and language in a single JSON file:
 
 | Platform | Path |
 | --- | --- |
@@ -146,12 +153,12 @@ Whaler stores engine connections, the active profile, auto-refresh interval, and
 | macOS | `~/Library/Application Support/whaler/config.json` |
 | Windows | `%APPDATA%\whaler\config.json` |
 
-Invalid JSON is backed up as `config.invalid.json` next to the config file, and Whaler falls back to defaults. Whaler never uploads container data or credentials.
+Invalid JSON is backed up as `config.invalid.json` next to the config file, and Whaler falls back to defaults. `theme` accepts `system` (default), `dark`, or `light`; `language` accepts `system` (default), `zh`, or `en`. Whaler never uploads container data or credentials.
 
 ## Testing
 
 ```bash
-# Pure unit tests (parsers, command construction, audit rules, registry references, config)
+# Pure unit tests (parsers, command construction, audit rules, registry references, config, theme, i18n)
 cargo test --lib
 
 # Live integration smoke tests against locally running Docker / Podman (creates and removes temporary resources)

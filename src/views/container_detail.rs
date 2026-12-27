@@ -1,10 +1,12 @@
 use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::*;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, FontWeight, Rgba, div, px, rgb};
+use gpui::{AnyElement, Context, Div, FontWeight, Rgba, div, px};
 
 fn info_card(title: &'static str, rows: Vec<Div>) -> Div {
     card_pad()
@@ -33,7 +35,7 @@ fn error_banner(err: &str, cx: &mut Context<Whaler>, retry_id: &'static str) -> 
         .child(icon("triangle-alert").size(px(15.)).flex_none())
         .child(div().flex_1().min_w(px(0.)).child(err.to_string()))
         .child(
-            btn_ghost_sm(retry_id, Some("rotate-cw"), "重试")
+            btn_ghost_sm(retry_id, Some("rotate-cw"), t("重试"))
                 .on_click(cx.listener(|this, _, _, cx| this.reload_focus_detail(cx))),
         )
         .into_any_element()
@@ -150,7 +152,7 @@ impl Whaler {
                     parts.push(d.status.clone());
                 }
                 if !d.health.is_empty() && d.health != "none" {
-                    parts.push(format!("健康检查: {}", d.health));
+                    parts.push(tf!("健康检查: {}", d.health));
                 }
                 parts.join(" · ")
             })
@@ -178,7 +180,7 @@ impl Whaler {
         let id_toggle = cid.clone();
         let name_toggle = name.clone();
         let toggle_verb = if is_running { "stop" } else { "start" };
-        let toggle_label = if is_running { "停止" } else { "启动" };
+        let toggle_label = if is_running { t("停止") } else { t("启动") };
         let toggle_icon = if is_running { "square" } else { "play" };
         let id_restart = cid.clone();
         let name_restart = name.clone();
@@ -213,7 +215,7 @@ impl Whaler {
             if d.host.privileged {
                 name_row = name_row.child(pill_icon(
                     "shield-alert",
-                    "特权模式",
+                    t("特权模式"),
                     theme::red(),
                     theme::red_soft(),
                 ));
@@ -221,14 +223,14 @@ impl Whaler {
             if d.health == "unhealthy" {
                 name_row = name_row.child(pill_icon(
                     "triangle-alert",
-                    "不健康",
+                    t("不健康"),
                     theme::red(),
                     theme::red_soft(),
                 ));
             } else if d.health == "healthy" {
                 name_row = name_row.child(pill_icon(
                     "shield-check",
-                    "健康",
+                    t("健康"),
                     theme::green(),
                     theme::green_soft(),
                 ));
@@ -251,7 +253,7 @@ impl Whaler {
             .child(div().font_family(theme::FONT_MONO).child(short.clone()))
             .when(!created.is_empty(), |d| {
                 d.child(dot(theme::faint(), 3.))
-                    .child(div().child(format!("创建于 {created}")))
+                    .child(div().child(tf!("创建于 {}", created)))
             });
         if !status_text.is_empty() {
             sub_row = sub_row
@@ -281,47 +283,47 @@ impl Whaler {
                 })),
             )
             .child(
-                btn_secondary("detail-restart", Some("rotate-cw"), "重启").on_click(cx.listener(
-                    move |this, _, _, cx| {
+                btn_secondary("detail-restart", Some("rotate-cw"), t("重启")).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         this.do_container_action(
                             id_restart.clone(),
                             name_restart.clone(),
                             "restart",
                             cx,
                         );
-                    },
-                )),
+                    }),
+                ),
             )
             .child(
-                btn_secondary("detail-open-logs", Some("scroll-text"), "日志").on_click(
+                btn_secondary("detail-open-logs", Some("scroll-text"), t("日志")).on_click(
                     cx.listener(|this, _, _, cx| this.switch_focus_tab(ContainerTab::Logs, cx)),
                 ),
             )
             .child(
-                btn_secondary("detail-open-terminal", Some("square-terminal"), "终端").on_click(
+                btn_secondary("detail-open-terminal", Some("square-terminal"), t("终端")).on_click(
                     cx.listener(|this, _, _, cx| this.switch_focus_tab(ContainerTab::Terminal, cx)),
                 ),
             )
             .child(
-                btn_ghost("detail-rename", Some("file-text"), "重命名").on_click(cx.listener(
+                btn_ghost("detail-rename", Some("file-text"), t("重命名")).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.open_rename_modal(id_rename.clone(), name_rename.clone(), cx);
                     },
                 )),
             )
             .child(
-                btn_ghost("detail-copy-id", Some("copy"), "复制 ID").on_click(cx.listener(
+                btn_ghost("detail-copy-id", Some("copy"), t("复制 ID")).on_click(cx.listener(
                     move |this, _, _, cx| {
-                        this.copy_text(id_copy.clone(), "容器 ID", cx);
+                        this.copy_text(id_copy.clone(), t("容器 ID"), cx);
                     },
                 )),
             )
             .child(
-                btn_danger_ghost("detail-delete", Some("trash-2"), "删除").on_click(cx.listener(
-                    move |this, _, _, cx| {
+                btn_danger_ghost("detail-delete", Some("trash-2"), t("删除")).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         this.ask_remove_container(id_del.clone(), name_del.clone(), cx);
-                    },
-                )),
+                    }),
+                ),
             );
 
         // ── Tabs ──
@@ -356,15 +358,15 @@ impl Whaler {
                 });
             if active {
                 b = b
-                    .bg(rgb(0x12262B))
+                    .bg(theme::nav_active_bg())
                     .text_color(theme::accent())
                     .border_1()
-                    .border_color(rgb(0x1D3B3D));
+                    .border_color(theme::nav_active_border());
             } else {
                 b = b
                     .text_color(theme::muted())
                     .border_1()
-                    .border_color(rgb(0x000000).opacity(0.0))
+                    .border_color(gpui::transparent_black())
                     .hover(|s| s.bg(theme::surface2()).text_color(theme::text()));
             }
             b = b
@@ -441,7 +443,7 @@ impl Whaler {
                     .w_full()
                     .child(
                         div().flex().items_center().w_full().child(
-                            btn_ghost("detail-back", Some("arrow-left"), "返回容器列表")
+                            btn_ghost("detail-back", Some("arrow-left"), t("返回容器列表"))
                                 .on_click(cx.listener(|this, _, _, cx| this.close_focus(cx))),
                         ),
                     )
@@ -485,14 +487,18 @@ impl Whaler {
         };
         let mem_sub = match (is_running, stats) {
             (true, Some(s)) if s.mem_limit > 0 => {
-                format!("限额 {} · {:.1}%", format_bytes(s.mem_limit), s.mem_percent)
+                tf!(
+                    "限额 {} · {}%",
+                    format_bytes(s.mem_limit),
+                    format!("{:.1}", s.mem_percent)
+                )
             }
-            (true, Some(s)) => format!(
+            (true, Some(s)) => tf!(
                 "网络 {} ↓ / {} ↑",
                 format_bytes(s.net_in),
                 format_bytes(s.net_out)
             ),
-            _ => "容器未运行".into(),
+            _ => t("容器未运行").into(),
         };
         let pids = if is_running {
             stats
@@ -507,12 +513,12 @@ impl Whaler {
         let restart_sub = detail
             .map(|d| {
                 if d.exit_code != 0 {
-                    format!("最近退出码 {}", d.exit_code)
+                    tf!("最近退出码 {}", d.exit_code)
                 } else {
-                    "无异常退出记录".into()
+                    t("无异常退出记录").into()
                 }
             })
-            .unwrap_or_else(|| "等待配置数据".into());
+            .unwrap_or_else(|| t("等待配置数据").into());
         let stats_row = div()
             .flex()
             .items_stretch()
@@ -521,28 +527,28 @@ impl Whaler {
             .child(stat_tile(
                 "cpu",
                 theme::accent(),
-                "CPU 使用率",
+                t("CPU 使用率"),
                 cpu.clone(),
-                "实时采样".into(),
+                t("实时采样").into(),
             ))
             .child(stat_tile(
                 "hard-drive",
                 theme::blue(),
-                "内存使用",
+                t("内存使用"),
                 mem.clone(),
                 mem_sub,
             ))
             .child(stat_tile(
                 "activity",
                 theme::purple(),
-                "进程数 (PIDs)",
+                t("进程数 (PIDs)"),
                 pids,
-                "容器内进程".into(),
+                t("容器内进程").into(),
             ))
             .child(stat_tile(
                 "rotate-cw",
                 theme::amber(),
-                "重启次数",
+                t("重启次数"),
                 restart_value,
                 restart_sub,
             ));
@@ -562,14 +568,14 @@ impl Whaler {
                     .text_color(theme::blue())
                     .text_size(px(11.5))
                     .child(icon("loader-circle").size(px(15.)))
-                    .child("正在读取容器配置与挂载信息…")
+                    .child(t("正在读取容器配置与挂载信息…"))
                     .into_any_element(),
             );
         }
         if let Some(err) = &focus.detail_error {
             if detail.is_some() {
                 banners.push(error_banner(
-                    &format!("刷新详情失败：{err}"),
+                    &tf!("刷新详情失败：{}", err),
                     cx,
                     "detail-overview-retry",
                 ));
@@ -595,12 +601,12 @@ impl Whaler {
                     parts.join(" ")
                 }
             };
-            basic_rows.push(info_row("镜像", d.image.clone(), true));
-            basic_rows.push(info_row("镜像 ID", short_id(&d.image_id), true));
-            basic_rows.push(info_row("启动命令", cmd, true));
-            basic_rows.push(info_row("运行用户", d.user.clone(), false));
+            basic_rows.push(info_row(t("所用镜像"), d.image.clone(), true));
+            basic_rows.push(info_row(t("镜像 ID"), short_id(&d.image_id), true));
+            basic_rows.push(info_row(t("启动命令"), cmd, true));
+            basic_rows.push(info_row(t("运行用户"), d.user.clone(), false));
             basic_rows.push(info_row(
-                "工作目录",
+                t("工作目录"),
                 if d.working_dir.is_empty() {
                     "—".into()
                 } else {
@@ -609,7 +615,7 @@ impl Whaler {
                 true,
             ));
             basic_rows.push(info_row(
-                "主机名",
+                t("主机名"),
                 if d.hostname.is_empty() {
                     "—".into()
                 } else {
@@ -618,24 +624,24 @@ impl Whaler {
                 true,
             ));
             let restart = if d.host.restart_policy.is_empty() || d.host.restart_policy == "no" {
-                "不自动重启".to_string()
+                t("不自动重启").to_string()
             } else if d.host.restart_max > 0 {
-                format!("{} · 最多 {} 次", d.host.restart_policy, d.host.restart_max)
+                tf!("{} · 最多 {} 次", d.host.restart_policy, d.host.restart_max)
             } else {
                 d.host.restart_policy.clone()
             };
-            basic_rows.push(info_row("重启策略", restart, false));
+            basic_rows.push(info_row(t("重启策略"), restart, false));
             basic_rows.push(info_row(
-                "网络模式",
+                t("网络模式"),
                 if d.host.network_mode.is_empty() {
-                    "默认".into()
+                    t("默认").into()
                 } else {
                     d.host.network_mode.clone()
                 },
                 true,
             ));
             basic_rows.push(info_row(
-                "运行时 / 日志",
+                t("运行时 / 日志"),
                 format!(
                     "{} · {}",
                     if d.host.runtime.is_empty() {
@@ -652,38 +658,38 @@ impl Whaler {
                 false,
             ));
             basic_rows.push(info_row(
-                "PID / IPC 模式",
+                t("PID / IPC 模式"),
                 format!(
                     "{} · {}",
                     if d.host.pid_mode.is_empty() {
-                        "私有"
+                        t("私有")
                     } else {
                         &d.host.pid_mode
                     },
                     if d.host.ipc_mode.is_empty() {
-                        "私有"
+                        t("私有")
                     } else {
                         &d.host.ipc_mode
                     }
                 ),
                 false,
             ));
-            basic_rows.push(info_row("开始运行", d.started_at.clone(), false));
+            basic_rows.push(info_row(t("开始运行"), d.started_at.clone(), false));
             if d.exit_code != 0 || d.state == "exited" {
                 basic_rows.push(info_row(
-                    "退出码",
-                    format!("{} · 结束于 {}", d.exit_code, d.finished_at),
+                    t("退出码"),
+                    tf!("{} · 结束于 {}", d.exit_code, d.finished_at),
                     false,
                 ));
             }
             if d.oom_killed {
-                basic_rows.push(info_row("OOM", "容器曾因内存不足被内核终止", false));
+                basic_rows.push(info_row("OOM", t("容器曾因内存不足被内核终止"), false));
             }
             if !d.error.is_empty() {
-                basic_rows.push(info_row("错误", d.error.clone(), false));
+                basic_rows.push(info_row(t("错误"), d.error.clone(), false));
             }
             if d.host.readonly_rootfs {
-                basic_rows.push(info_row("根文件系统", "只读 (read-only)", false));
+                basic_rows.push(info_row(t("根文件系统"), t("只读 (read-only)"), false));
             }
             if !d.host.cap_add.is_empty() {
                 basic_rows.push(info_row("CapAdd", d.host.cap_add.join(", "), true));
@@ -693,31 +699,31 @@ impl Whaler {
             }
             if d.host.memory > 0 || d.host.nano_cpus > 0 {
                 basic_rows.push(info_row(
-                    "资源限制",
-                    format!(
-                        "内存 {} · CPU {:.2} 核",
+                    t("资源限制"),
+                    tf!(
+                        "内存 {} · CPU {} 核",
                         if d.host.memory > 0 {
                             format_bytes(d.host.memory as u64)
                         } else {
-                            "不限".into()
+                            t("不限").into()
                         },
-                        d.host.nano_cpus as f64 / 1_000_000_000.0
+                        format!("{:.2}", d.host.nano_cpus as f64 / 1_000_000_000.0)
                     ),
                     false,
                 ));
             }
         } else {
             basic_rows.push(info_row(
-                "状态",
+                t("状态"),
                 if focus.detail_loading {
-                    "正在读取…"
+                    t("正在读取…")
                 } else {
-                    "暂无数据"
+                    t("暂无数据")
                 },
                 false,
             ));
         }
-        let basic_card = info_card("基本信息", basic_rows);
+        let basic_card = info_card(t("基本信息"), basic_rows);
 
         // Ports card
         let ports: Vec<Port> = detail
@@ -726,7 +732,7 @@ impl Whaler {
             .unwrap_or_default();
         let mut port_rows: Vec<Div> = vec![];
         if ports.is_empty() {
-            port_rows.push(info_row("", "没有暴露或发布的端口", false));
+            port_rows.push(info_row("", t("没有暴露或发布的端口"), false));
         } else {
             for p in &ports {
                 port_rows.push(
@@ -744,7 +750,11 @@ impl Whaler {
                                 .child(p.host_binding()),
                         )
                         .child(pill(
-                            if p.public() { "已发布" } else { "仅暴露" },
+                            if p.public() {
+                                t("已发布")
+                            } else {
+                                t("仅暴露")
+                            },
                             if p.public() {
                                 theme::green()
                             } else {
@@ -759,13 +769,13 @@ impl Whaler {
                 );
             }
         }
-        let ports_card = info_card("端口映射", port_rows);
+        let ports_card = info_card(t("端口映射"), port_rows);
 
         // Env card
         let mut env_rows: Vec<Div> = vec![];
         if let Some(d) = detail {
             if d.env.is_empty() {
-                env_rows.push(info_row("", "没有环境变量", false));
+                env_rows.push(info_row("", t("没有环境变量"), false));
             } else {
                 for (k, v) in &d.env {
                     let masked = is_secret_key(k);
@@ -797,9 +807,9 @@ impl Whaler {
                                         theme::text().opacity(0.86)
                                     })
                                     .child(if masked {
-                                        "••••••••（已隐藏）".to_string()
+                                        t("••••••••（已隐藏）").to_string()
                                     } else if v.is_empty() {
-                                        "（空）".into()
+                                        t("（空）").into()
                                     } else {
                                         v.clone()
                                     }),
@@ -808,15 +818,15 @@ impl Whaler {
                 }
             }
         } else {
-            env_rows.push(info_row("", "正在读取…", false));
+            env_rows.push(info_row("", t("正在读取…"), false));
         }
-        let env_card = info_card("环境变量", env_rows);
+        let env_card = info_card(t("环境变量"), env_rows);
 
         // Right: mounts
         let mut mount_rows: Vec<Div> = vec![];
         if let Some(d) = detail {
             if d.mounts.is_empty() {
-                mount_rows.push(info_row("", "没有挂载数据卷或主机目录", false));
+                mount_rows.push(info_row("", t("没有挂载数据卷或主机目录"), false));
             } else {
                 for m in &d.mounts {
                     let is_vol = m.kind.eq_ignore_ascii_case("volume");
@@ -890,15 +900,15 @@ impl Whaler {
                 }
             }
         } else {
-            mount_rows.push(info_row("", "正在读取…", false));
+            mount_rows.push(info_row("", t("正在读取…"), false));
         }
-        let mounts_card = info_card("挂载", mount_rows);
+        let mounts_card = info_card(t("挂载"), mount_rows);
 
         // Right: networks
         let mut net_rows: Vec<Div> = vec![];
         if let Some(d) = detail {
             if d.networks.is_empty() {
-                net_rows.push(info_row("", "没有网络连接信息", false));
+                net_rows.push(info_row("", t("没有网络连接信息"), false));
             } else {
                 for n in &d.networks {
                     net_rows.push(
@@ -958,15 +968,15 @@ impl Whaler {
                 }
             }
         } else {
-            net_rows.push(info_row("", "正在读取…", false));
+            net_rows.push(info_row("", t("正在读取…"), false));
         }
-        let networks_card = info_card("网络", net_rows);
+        let networks_card = info_card(t("网络"), net_rows);
 
         // Right: labels
         let mut label_rows: Vec<Div> = vec![];
         if let Some(d) = detail {
             if d.labels.is_empty() {
-                label_rows.push(info_row("", "没有标签", false));
+                label_rows.push(info_row("", t("没有标签"), false));
             } else {
                 for (k, v) in &d.labels {
                     label_rows.push(kv_row(k, v, 150.));
@@ -975,7 +985,7 @@ impl Whaler {
         } else {
             label_rows.push(info_row("", "—", false));
         }
-        let labels_card = info_card("标签", label_rows);
+        let labels_card = info_card(t("标签"), label_rows);
 
         let left_col = div()
             .flex()
@@ -1043,13 +1053,13 @@ impl Whaler {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
-                            .child("容器日志"),
+                            .child(t("容器日志")),
                     )
                     .child(pill("tail 500", theme::faint(), theme::surface2()))
                     .when(following, |d| {
                         d.child(pill_icon(
                             "activity",
-                            "实时跟随中",
+                            t("实时跟随中"),
                             theme::green(),
                             theme::green_soft(),
                         ))
@@ -1057,7 +1067,7 @@ impl Whaler {
                     .when(log_loading, |d| {
                         d.child(pill_icon(
                             "loader-circle",
-                            "加载中",
+                            t("加载中"),
                             theme::blue(),
                             theme::blue_soft(),
                         ))
@@ -1070,27 +1080,27 @@ impl Whaler {
                     .gap(px(7.))
                     .child(
                         if following {
-                            btn_soft_sm("logs-follow-toggle", Some("square"), "暂停跟随")
+                            btn_soft_sm("logs-follow-toggle", Some("square"), t("暂停跟随"))
                         } else {
-                            btn_secondary_sm("logs-follow-toggle", Some("play"), "实时跟随")
+                            btn_secondary_sm("logs-follow-toggle", Some("play"), t("实时跟随"))
                         }
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_log_follow(cx))),
                     )
                     .child(
-                        btn_secondary_sm("logs-refresh", Some("rotate-cw"), "刷新")
+                        btn_secondary_sm("logs-refresh", Some("rotate-cw"), t("刷新"))
                             .on_click(cx.listener(|this, _, _, cx| this.load_focus_logs(cx))),
                     )
                     .child(
-                        btn_ghost_sm("logs-copy", Some("copy"), "复制日志").on_click(cx.listener(
-                            |this, _, _, cx| {
+                        btn_ghost_sm("logs-copy", Some("copy"), t("复制日志")).on_click(
+                            cx.listener(|this, _, _, cx| {
                                 let text = this
                                     .focus
                                     .as_ref()
                                     .map(|f| f.logs.clone())
                                     .unwrap_or_default();
-                                this.copy_text(text, "容器日志", cx);
-                            },
-                        )),
+                                this.copy_text(text, t("容器日志"), cx);
+                            }),
+                        ),
                     ),
             );
 
@@ -1108,17 +1118,17 @@ impl Whaler {
             .font_family(theme::FONT_MONO)
             .text_size(px(11.5))
             .line_height(px(18.))
-            .text_color(rgb(0xC4D5E5))
+            .text_color(theme::code_text())
             .overflow_y_scroll()
             .track_scroll(&log_scroll);
         if let Some(err) = &log_error {
             body = body.child(
                 div()
                     .text_color(theme::red())
-                    .child(format!("读取日志失败：{err}")),
+                    .child(tf!("读取日志失败：{}", err)),
             );
         } else if log_loading && logs.is_empty() {
-            body = body.child(div().text_color(theme::faint()).child("正在加载日志…"));
+            body = body.child(div().text_color(theme::faint()).child(t("正在加载日志…")));
         } else if logs.is_empty() {
             body = body.child(
                 div()
@@ -1126,12 +1136,12 @@ impl Whaler {
                     .flex_col()
                     .gap(px(4.))
                     .text_color(theme::faint())
-                    .child("暂无日志输出")
+                    .child(t("暂无日志输出"))
                     .child(
                         div()
                             .font_family(theme::FONT_SANS)
                             .text_size(px(11.5))
-                            .child("容器可能尚未产生输出，或日志已被引擎轮转清理"),
+                            .child(t("容器可能尚未产生输出，或日志已被引擎轮转清理")),
                     ),
             );
         } else {
@@ -1153,11 +1163,11 @@ impl Whaler {
                     .text_size(px(10.5))
                     .text_color(theme::faint())
                     .child(if following {
-                        "实时跟随中：新日志会自动追加并滚动到底部"
+                        t("实时跟随中：新日志会自动追加并滚动到底部")
                     } else {
-                        "静态日志快照：点击「实时跟随」持续接收新日志"
+                        t("静态日志快照：点击「实时跟随」持续接收新日志")
                     })
-                    .child("已自动清理 ANSI 转义序列 · 最多保留约 20 万字符"),
+                    .child(t("已自动清理 ANSI 转义序列 · 最多保留约 20 万字符")),
             )
             .into_any_element()
     }
@@ -1218,28 +1228,28 @@ impl Whaler {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
-                            .child("容器内终端"),
+                            .child(t("容器内终端")),
                     )
                     .child(pill("/bin/sh -c", theme::faint(), theme::surface2()))
-                    .child(pill("非交互式命令", theme::blue(), theme::blue_soft())),
+                    .child(pill(t("非交互式命令"), theme::blue(), theme::blue_soft())),
             )
             .child(
-                btn_ghost_sm("term-copy-exec", Some("copy"), "复制 exec 命令").on_click(
+                btn_ghost_sm("term-copy-exec", Some("copy"), t("复制 exec 命令")).on_click(
                     cx.listener(move |this, _, _, cx| {
-                        this.copy_text(id_copy_exec.clone(), "交互式 exec 命令", cx);
+                        this.copy_text(id_copy_exec.clone(), t("交互式 exec 命令"), cx);
                     }),
                 ),
             );
 
         let mut chips = div().flex().items_center().gap(px(6.)).flex_wrap();
         for (i, (label, cmd)) in [
-            ("系统信息", "uname -a"),
-            ("发行版", "cat /etc/os-release"),
-            ("磁盘", "df -h"),
-            ("环境变量", "env | sort"),
-            ("进程", "ps aux 2>/dev/null || ps"),
+            (t("系统信息"), "uname -a"),
+            (t("发行版"), "cat /etc/os-release"),
+            (t("磁盘"), "df -h"),
+            (t("环境变量"), "env | sort"),
+            (t("进程"), "ps aux 2>/dev/null || ps"),
             (
-                "网络",
+                t("网络"),
                 "ip addr 2>/dev/null || ifconfig 2>/dev/null || hostname -I",
             ),
         ]
@@ -1280,13 +1290,13 @@ impl Whaler {
                     .flex_col()
                     .gap(px(5.))
                     .text_color(theme::faint())
-                    .child("$ 输入命令并回车，在容器内以 /bin/sh -c 执行")
+                    .child(t("$ 输入命令并回车，在容器内以 /bin/sh -c 执行"))
                     .child(
                         div()
                             .font_family(theme::FONT_SANS)
                             .text_size(px(11.5))
                             .line_height(px(18.))
-                            .child("适合查看文件、环境变量、网络与进程信息。需要交互式 shell 时，复制上方 exec 命令在本机终端运行。"),
+                            .child(t("适合查看文件、环境变量、网络与进程信息。需要交互式 shell 时，复制上方 exec 命令在本机终端运行。")),
                     ),
             );
         } else {
@@ -1304,9 +1314,10 @@ impl Whaler {
                                 .text_color(theme::text())
                                 .child(cmd.clone()),
                         ),
-                    TerminalEntry::Output(text) => {
-                        div().w_full().text_color(rgb(0xC6D7E7)).child(text.clone())
-                    }
+                    TerminalEntry::Output(text) => div()
+                        .w_full()
+                        .text_color(theme::code_text())
+                        .child(text.clone()),
                     TerminalEntry::Error(err) => div()
                         .w_full()
                         .text_color(theme::red().opacity(0.92))
@@ -1327,7 +1338,7 @@ impl Whaler {
                             .size(px(14.))
                             .text_color(theme::accent()),
                     )
-                    .child("正在执行…"),
+                    .child(t("正在执行…")),
             );
         }
 
@@ -1372,7 +1383,7 @@ impl Whaler {
                                 .min_w(px(0.))
                                 .child(input_box(&input, true, 40.)),
                         )
-                        .child(btn_primary("term-run", Some("play"), "执行").on_click(
+                        .child(btn_primary("term-run", Some("play"), t("执行")).on_click(
                             cx.listener(move |this, _, _, cx| {
                                 let cmd = run_input.read(cx).value();
                                 this.exec_terminal(cmd, cx);
@@ -1405,19 +1416,18 @@ impl Whaler {
                             .text_size(px(12.))
                             .text_color(theme::amber())
                             .child(icon("triangle-alert").size(px(15.)))
-                            .child("容器未运行，启动后才能执行命令"),
+                            .child(t("容器未运行，启动后才能执行命令")),
                     )
                     .child(
-                        btn_primary_sm("term-start-container", Some("play"), "启动容器").on_click(
-                            cx.listener(move |this, _, _, cx| {
+                        btn_primary_sm("term-start-container", Some("play"), t("启动容器"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
                                 this.do_container_action(
                                     id_start.clone(),
                                     name_start.clone(),
                                     "start",
                                     cx,
                                 );
-                            }),
-                        ),
+                            })),
                     ),
             );
         }
@@ -1451,7 +1461,7 @@ impl Whaler {
                                 .text_size(px(14.))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme::text())
-                                .child("容器配置"),
+                                .child(t("容器配置")),
                         )
                         .child(pill("inspect JSON", theme::faint(), theme::surface2())),
                 )
@@ -1461,14 +1471,15 @@ impl Whaler {
                         .items_center()
                         .gap(px(7.))
                         .child(
-                            btn_secondary_sm("config-refresh", Some("rotate-cw"), "刷新").on_click(
-                                cx.listener(|this, _, _, cx| this.reload_focus_detail(cx)),
-                            ),
+                            btn_secondary_sm("config-refresh", Some("rotate-cw"), t("刷新"))
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.reload_focus_detail(cx)),
+                                ),
                         )
                         .child(
-                            btn_ghost_sm("config-copy", Some("copy"), "复制 JSON").on_click(
+                            btn_ghost_sm("config-copy", Some("copy"), t("复制 JSON")).on_click(
                                 cx.listener(move |this, _, _, cx| {
-                                    this.copy_text(raw_copy.clone(), "容器 Inspect JSON", cx)
+                                    this.copy_text(raw_copy.clone(), t("容器 Inspect JSON"), cx)
                                 }),
                             ),
                         ),
@@ -1492,9 +1503,9 @@ impl Whaler {
                             .text_color(theme::accent()),
                     )
                     .child(if focus.detail_loading {
-                        "正在读取容器 Inspect 数据…"
+                        t("正在读取容器 Inspect 数据…")
                     } else {
-                        "暂无配置数据，请点击刷新"
+                        t("暂无配置数据，请点击刷新")
                     }),
             );
         } else {

@@ -19,9 +19,6 @@ use gpui::{AnyElement, Context};
 
 impl Whaler {
     pub(crate) fn render_page(&self, cx: &mut Context<Self>) -> AnyElement {
-        if self.page == Page::Settings {
-            return self.render_settings(cx);
-        }
         if !self.initial_loaded {
             return self.render_loading(cx);
         }
@@ -46,7 +43,6 @@ impl Whaler {
             Page::Security => self.render_security(cx),
             Page::Updates => self.render_updates(cx),
             Page::Events => self.render_events(cx),
-            Page::Settings => self.render_settings(cx),
         }
     }
 }

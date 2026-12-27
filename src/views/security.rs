@@ -3,17 +3,23 @@ use crate::assets::icon;
 use crate::backend::audit::Severity;
 use crate::backend::models::relative_from_epoch;
 use crate::charts::score_ring;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, FontWeight, Rgba, div, px, rgb};
+use gpui::{AnyElement, Context, Div, FontWeight, Rgba, div, px};
 
 fn sev_color(s: Severity) -> Rgba {
-    rgb(s.color())
+    match s {
+        Severity::High => theme::red(),
+        Severity::Medium => theme::amber(),
+        Severity::Low => theme::blue(),
+    }
 }
 
 fn sev_soft(s: Severity) -> Rgba {
-    rgb(s.color()).opacity(0.14)
+    sev_color(s).opacity(0.14)
 }
 
 fn audit_chip(
@@ -49,7 +55,7 @@ fn audit_chip(
     } else {
         b = b
             .text_color(theme::muted())
-            .border_color(rgb(0x000000).opacity(0.0))
+            .border_color(gpui::transparent_black())
             .hover(|s| s.bg(theme::surface()).text_color(theme::text()));
     }
     b.child(label).child(
@@ -90,9 +96,9 @@ impl Whaler {
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(theme::text())
                         .child(if loading {
-                            format!("正在检查 {} 个容器…", self.snapshot.containers.len())
+                            tf!("正在检查 {} 个容器…", self.snapshot.containers.len())
                         } else {
-                            "还没有安全巡检报告".into()
+                            t("还没有安全巡检报告").into()
                         }),
                 )
                 .child(
@@ -102,14 +108,14 @@ impl Whaler {
                         .line_height(px(20.))
                         .text_color(theme::muted())
                         .text_center()
-                        .child("Whaler 会对每个容器执行 inspect，并离线分析特权模式、宿主机命名空间、危险 Capabilities、敏感挂载、root 用户、明文凭据、资源限制与端口暴露等风险项，生成 0–100 的配置安全评分。"),
+                        .child(t("Whaler 会对每个容器执行 inspect，并离线分析特权模式、宿主机命名空间、危险 Capabilities、敏感挂载、root 用户、明文凭据、资源限制与端口暴露等风险项，生成 0–100 的配置安全评分。")),
                 );
             let body = if loading {
                 body
             } else {
                 body.child(
                     div().mt(px(12.)).child(
-                        btn_primary("audit-start", Some("shield-check"), "开始安全巡检")
+                        btn_primary("audit-start", Some("shield-check"), t("开始安全巡检"))
                             .on_click(cx.listener(|this, _, _, cx| this.run_audit(cx))),
                     ),
                 )
@@ -141,7 +147,7 @@ impl Whaler {
                 AuditFilter::Low => f.severity == Severity::Low,
             })
             .collect();
-        let grade_color = rgb(audit.grade_color());
+        let grade_color = theme::grade_color(audit.score);
 
         // Summary card
         let ring = div()
@@ -170,7 +176,7 @@ impl Whaler {
                         div()
                             .text_size(px(10.5))
                             .text_color(theme::faint())
-                            .child(format!("安全评分 · 等级 {}", audit.grade)),
+                            .child(tf!("安全评分 · 等级 {}", audit.grade)),
                     ),
             );
 
@@ -182,24 +188,24 @@ impl Whaler {
                 grade_color.opacity(0.14),
             ))
             .child(pill(
-                format!("等级 {}", audit.grade),
+                tf!("等级 {}", audit.grade),
                 theme::text().opacity(0.9),
                 theme::surface2(),
             ))
             .child(pill(
-                format!("已检查 {} 个容器", audit.containers.len()),
+                tf!("已检查 {} 个容器", audit.containers.len()),
                 theme::muted(),
                 theme::surface2(),
             ))
             .child(pill(
-                format!("{} 巡检", relative_from_epoch(audit.scanned_at)),
+                tf!("{} 巡检", relative_from_epoch(audit.scanned_at)),
                 theme::faint(),
                 theme::surface2(),
             ));
         if self.audit_errors > 0 {
             meta_pills = meta_pills.child(pill_icon(
                 "triangle-alert",
-                format!("{} 个未检查", self.audit_errors),
+                tf!("{} 个未检查", self.audit_errors),
                 theme::amber(),
                 theme::amber_soft(),
             ));
@@ -255,7 +261,7 @@ impl Whaler {
                             div()
                                 .text_size(px(11.))
                                 .text_color(theme::muted())
-                                .child(format!("{}风险项", sev.label())),
+                                .child(tf!("{}风险项", sev.label())),
                         ),
                 )
                 .into_any_element()
@@ -285,7 +291,7 @@ impl Whaler {
                                     .text_size(px(18.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(theme::text())
-                                    .child("容器配置安全评分"),
+                                    .child(t("容器配置安全评分")),
                             )
                             .child(meta_pills)
                             .child(
@@ -294,7 +300,7 @@ impl Whaler {
                                     .text_size(px(12.))
                                     .line_height(px(19.))
                                     .text_color(theme::muted())
-                                    .child("评分基于容器运行配置的离线启发式检查，侧重隔离、权限与凭据暴露面；它不扫描镜像内的 CVE 漏洞，建议与镜像扫描工具配合使用。每项发现都会给出可执行的加固建议。"),
+                                    .child(t("评分基于容器运行配置的离线启发式检查，侧重隔离、权限与凭据暴露面；它不扫描镜像内的 CVE 漏洞，建议与镜像扫描工具配合使用。每项发现都会给出可执行的加固建议。")),
                             ),
                     ),
             )
@@ -348,7 +354,7 @@ impl Whaler {
                                         div()
                                             .text_size(px(11.))
                                             .text_color(theme::muted())
-                                            .child("已扫描容器"),
+                                            .child(t("已扫描容器")),
                                     ),
                             ),
                     ),
@@ -378,10 +384,10 @@ impl Whaler {
                             .text_size(px(12.))
                             .text_color(theme::amber())
                             .child(icon("triangle-alert").size(px(15.)))
-                            .child("容器列表自上次巡检后发生了变化，评分可能已过期"),
+                            .child(t("容器列表自上次巡检后发生了变化，评分可能已过期")),
                     )
                     .child(
-                        btn_secondary_sm("audit-stale-rescan", Some("rotate-cw"), "重新巡检")
+                        btn_secondary_sm("audit-stale-rescan", Some("rotate-cw"), t("重新巡检"))
                             .on_click(cx.listener(|this, _, _, cx| this.run_audit(cx))),
                     )
                     .into_any_element(),
@@ -401,7 +407,7 @@ impl Whaler {
                     .text_color(theme::blue())
                     .text_size(px(12.))
                     .child(icon("loader-circle").size(px(15.)))
-                    .child("正在重新巡检，完成后会自动更新评分…")
+                    .child(t("正在重新巡检，完成后会自动更新评分…"))
                     .into_any_element(),
             );
         }
@@ -414,7 +420,7 @@ impl Whaler {
                     .py(px(14.))
                     .text_size(px(12.))
                     .text_color(theme::faint())
-                    .child("当前没有容器可供巡检"),
+                    .child(t("当前没有容器可供巡检")),
             );
         }
         for (i, ca) in audit.containers.iter().enumerate() {
@@ -422,7 +428,7 @@ impl Whaler {
                 90..=100 => theme::green(),
                 75..=89 => theme::blue(),
                 55..=74 => theme::amber(),
-                35..=54 => rgb(0xFB923C),
+                35..=54 => theme::orange(),
                 _ => theme::red(),
             };
             let open_id = ca.container_id.clone();
@@ -474,7 +480,7 @@ impl Whaler {
                                     .text_size(px(10.5))
                                     .text_color(theme::faint())
                                     .truncate()
-                                    .child(format!("{} · {} 项问题", ca.image, ca.findings.len())),
+                                    .child(tf!("{} · {} 项问题", ca.image, ca.findings.len())),
                             ),
                     )
                     .child(
@@ -500,9 +506,9 @@ impl Whaler {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
-                            .child("容器风险排行"),
+                            .child(t("容器风险排行")),
                     )
-                    .child(pill("按得分升序", theme::faint(), theme::surface2())),
+                    .child(pill(t("按得分升序"), theme::faint(), theme::surface2())),
             )
             .child(rank_rows);
 
@@ -514,7 +520,7 @@ impl Whaler {
             .child(
                 audit_chip(
                     "audit-filter-all",
-                    "全部",
+                    t("全部"),
                     audit.findings.len(),
                     self.audit_filter == AuditFilter::All,
                     theme::text(),
@@ -527,7 +533,7 @@ impl Whaler {
             .child(
                 audit_chip(
                     "audit-filter-high",
-                    "高危",
+                    t("高危"),
                     audit.high,
                     self.audit_filter == AuditFilter::High,
                     theme::red(),
@@ -540,7 +546,7 @@ impl Whaler {
             .child(
                 audit_chip(
                     "audit-filter-medium",
-                    "中危",
+                    t("中危"),
                     audit.medium,
                     self.audit_filter == AuditFilter::Medium,
                     theme::amber(),
@@ -553,7 +559,7 @@ impl Whaler {
             .child(
                 audit_chip(
                     "audit-filter-low",
-                    "低危",
+                    t("低危"),
                     audit.low,
                     self.audit_filter == AuditFilter::Low,
                     theme::blue(),
@@ -589,13 +595,13 @@ impl Whaler {
                             .text_size(px(15.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
-                            .child("未发现安全风险项"),
+                            .child(t("未发现安全风险项")),
                     )
                     .child(
                         div()
                             .text_size(px(12.))
                             .text_color(theme::muted())
-                            .child("当前容器的隔离、权限与凭据配置都很干净，请继续保持。"),
+                            .child(t("当前容器的隔离、权限与凭据配置都很干净，请继续保持。")),
                     ),
             );
         } else if filtered.is_empty() {
@@ -611,13 +617,13 @@ impl Whaler {
                             .text_size(px(13.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
-                            .child("当前筛选级别下没有风险项"),
+                            .child(t("当前筛选级别下没有风险项")),
                     )
                     .child(
                         div()
                             .text_size(px(12.))
                             .text_color(theme::muted())
-                            .child("切换到「全部」查看其他级别的发现"),
+                            .child(t("切换到「全部」查看其他级别的发现")),
                     ),
             );
         }

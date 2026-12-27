@@ -83,7 +83,7 @@ The check is intentionally lightweight and id-based. Changes to a container’s 
 
 ## 3. Rule reference
 
-Findings have a severity (`高危` High, `中危` Medium, `低危` Low), a category, a title, a detail message, and a recommendation. The table below matches `src/backend/audit.rs` exactly.
+Findings have a severity (`高危` High, `中危` Medium, `低危` Low), a category, a title, a detail message, and a recommendation. All finding text is localized (Simplified Chinese / English); the tables below list the Simplified Chinese source strings with English glosses, and English mode shows the corresponding English text. Switching language in Settings re-runs an existing audit report in the new language.
 
 | # | Category | Rule / UI title | Severity | Penalty | Trigger | Recommendation shown |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -335,7 +335,7 @@ UI messages for non-error statuses:
 - `LocalOnly` (dangling): “悬空镜像，没有可比较的远程标签”
 - `LocalOnly` (no digest): “本地镜像没有仓库摘要，可能是本地构建产物”
 
-The update table shows each message under the status pill; long messages truncate in the table.
+The update table shows each message under the status pill; long messages truncate in the table. Status labels and messages are localized; switching language in Settings re-scans an existing update radar so generated messages use the new language.
 
 ## 11. Pulling updates
 
@@ -376,7 +376,7 @@ The update table shows each message under the status pill; long messages truncat
 - **Raw inspect data stays local:** environment variables, labels, and inspect JSON are held in memory and rendered locally. Secret-like environment values are masked in the overview and never copied into audit findings, but they remain present in the raw Config tab and in the underlying data.
 - **Clipboard actions are explicit:** copying logs, JSON, commands, ids, or mountpoints happens only when you click the corresponding button.
 - **Registry traffic:** only HTTPS (or HTTP for loopback registries) requests to the image’s registry and its auth realm; no telemetry, analytics, or update checks for Whaler itself. The User-Agent contains the app name and version.
-- **Local configuration:** `config.json` stores profile names, CLI binary paths, global arguments, refresh interval, and presets. Global arguments could contain sensitive SSH options or hostnames; the file is written with default user file permissions in the user’s config directory. No secrets manager integration exists in v0.1.0.
+- **Local configuration:** `config.json` stores profile names, CLI binary paths, global arguments, refresh interval, presets, theme, and language. Global arguments could contain sensitive SSH options or hostnames; the file is written with default user file permissions in the user’s config directory. No secrets manager integration exists in v0.1.0.
 - **Process permissions:** Whaler has exactly the permissions of the user running it, including any Docker/Podman socket or remote credentials available to that user. Treat access to the Whaler desktop session as equivalent to access to those engines.
 - **Activity log:** in-memory only, can contain engine output (including paths or usernames); it is not written to disk.
 - **Supply chain:** embedded SVG icons, fonts, and Rust dependencies are compiled into the binary. The frontend does not load remote scripts or web content.

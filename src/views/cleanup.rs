@@ -1,10 +1,12 @@
 use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::format_bytes;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, FontWeight, Rgba, div, px, rgb};
+use gpui::{AnyElement, Context, FontWeight, Rgba, div, px};
 
 fn df_bytes(sn: &crate::backend::models::Snapshot, kind: &str, reclaim: bool) -> u64 {
     sn.disk
@@ -65,17 +67,17 @@ impl Whaler {
             .flex_wrap()
             .bg(gpui::linear_gradient(
                 110.,
-                gpui::linear_color_stop(rgb(0x11272B), 0.),
+                gpui::linear_color_stop(theme::hero_bg_start(), 0.),
                 gpui::linear_color_stop(theme::surface(), 1.),
             ))
-            .border_color(rgb(0x1B3A40))
+            .border_color(theme::hero_border())
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(px(5.))
                     .min_w(px(0.))
-                    .child(section_label("预计可回收空间 · 基于已选清理项"))
+                    .child(section_label(t("预计可回收空间 · 基于已选清理项")))
                     .child(
                         div()
                             .flex()
@@ -91,7 +93,7 @@ impl Whaler {
                                     .child(format_bytes(estimate)),
                             )
                             .child(pill(
-                                format!("已选 {active_options} 项"),
+                                tf!("已选 {} 项", active_options),
                                 theme::accent(),
                                 theme::accent_soft(),
                             )),
@@ -100,11 +102,7 @@ impl Whaler {
                         div()
                             .text_size(px(11.5))
                             .text_color(theme::muted())
-                            .child(format!(
-                                "引擎报告总可回收 {} · 实际回收量以执行结果为准 · 当前有 {} 个容器处于活动状态",
-                                format_bytes(total_reclaim),
-                                running_count
-                            )),
+                            .child(tf!("引擎报告总可回收 {} · 实际回收量以执行结果为准 · 当前有 {} 个容器处于活动状态", format_bytes(total_reclaim), running_count)),
                     ),
             )
             .child(
@@ -114,11 +112,11 @@ impl Whaler {
                     .gap(px(8.))
                     .flex_none()
                     .child(
-                        btn_danger_ghost("cleanup-stop-all", Some("square"), "停止全部容器")
+                        btn_danger_ghost("cleanup-stop-all", Some("square"), t("停止全部容器"))
                             .on_click(cx.listener(|this, _, _, cx| this.ask_stop_all(cx))),
                     )
                     .child(
-                        btn_primary("cleanup-run", Some("trash-2"), "执行清理").on_click(
+                        btn_primary("cleanup-run", Some("trash-2"), t("执行清理")).on_click(
                             cx.listener(|this, _, _, cx| {
                                 let kinds = this.cleanup_sel.kinds();
                                 this.ask_prune(kinds, cx);
@@ -131,39 +129,39 @@ impl Whaler {
         let df_cards = [
             (
                 "Images",
-                "镜像",
+                t("镜像"),
                 "layers",
                 theme::blue(),
                 img_size,
                 img_reclaim,
-                "未使用镜像与悬空层",
+                t("未使用镜像与悬空层"),
             ),
             (
                 "Containers",
-                "容器",
+                t("容器"),
                 "container",
                 theme::green(),
                 ctr_size,
                 ctr_reclaim,
-                "可写层占用（含已停止容器）",
+                t("可写层占用（含已停止容器）"),
             ),
             (
                 "Local Volumes",
-                "数据卷",
+                t("数据卷"),
                 "database",
                 theme::purple(),
                 vol_size,
                 vol_reclaim,
-                "未被挂载的数据卷",
+                t("未被挂载的数据卷"),
             ),
             (
                 "Build Cache",
-                "构建缓存",
+                t("构建缓存"),
                 "hard-drive",
                 theme::amber(),
                 cache_size,
                 cache_reclaim,
-                "BuildKit / Buildah 缓存",
+                t("BuildKit / Buildah 缓存"),
             ),
         ];
         let mut df_row = div().flex().items_stretch().gap(px(12.)).w_full();
@@ -213,7 +211,7 @@ impl Whaler {
                                             .text_size(px(10.5))
                                             .text_color(theme::faint())
                                             .truncate()
-                                            .child(format!("{total_count} 个 · 活跃 {active} 个")),
+                                            .child(tf!("{} 个 · 活跃 {} 个", total_count, active)),
                                     ),
                             ),
                     )
@@ -231,7 +229,7 @@ impl Whaler {
                                     .child(format_bytes(size)),
                             )
                             .child(pill(
-                                format!("可回收 {}", format_bytes(reclaim)),
+                                tf!("可回收 {}", format_bytes(reclaim)),
                                 if reclaim > 0 {
                                     theme::amber()
                                 } else {
@@ -265,52 +263,52 @@ impl Whaler {
         }
         let opts = [
             Opt {
-                title: "已停止容器",
-                desc: "清理所有 exited / created 状态的容器及其可写层（container prune）",
+                title: t("已停止容器"),
+                desc: t("清理所有 exited / created 状态的容器及其可写层（container prune）"),
                 icon: "container",
                 color: theme::green(),
                 selected: sel.containers,
-                right: format!("约 {}", format_bytes(ctr_reclaim)),
+                right: tf!("约 {}", format_bytes(ctr_reclaim)),
             },
             Opt {
-                title: "悬空镜像",
-                desc: "清理没有标签且未被任何容器引用的镜像层（image prune）",
+                title: t("悬空镜像"),
+                desc: t("清理没有标签且未被任何容器引用的镜像层（image prune）"),
                 icon: "layers",
                 color: theme::blue(),
                 selected: sel.images_dangling,
-                right: format!("约 {}", format_bytes(img_reclaim)),
+                right: tf!("约 {}", format_bytes(img_reclaim)),
             },
             Opt {
-                title: "未使用镜像",
-                desc: "清理所有未被容器使用的镜像（image prune -a），之后使用需重新拉取",
+                title: t("未使用镜像"),
+                desc: t("清理所有未被容器使用的镜像（image prune -a），之后使用需重新拉取"),
                 icon: "trash-2",
                 color: theme::amber(),
                 selected: sel.images_unused,
-                right: format!("含在镜像 {} 中", format_bytes(img_reclaim)),
+                right: tf!("含在镜像 {} 中", format_bytes(img_reclaim)),
             },
             Opt {
-                title: "未使用数据卷",
-                desc: "清理未被任何容器挂载的数据卷（volume prune），卷内数据将永久丢失",
+                title: t("未使用数据卷"),
+                desc: t("清理未被任何容器挂载的数据卷（volume prune），卷内数据将永久丢失"),
                 icon: "database",
                 color: theme::purple(),
                 selected: sel.volumes,
-                right: format!("约 {}", format_bytes(vol_reclaim)),
+                right: tf!("约 {}", format_bytes(vol_reclaim)),
             },
             Opt {
-                title: "未使用网络",
-                desc: "清理没有容器连接的自定义网络（network prune），内置网络不会被删除",
+                title: t("未使用网络"),
+                desc: t("清理没有容器连接的自定义网络（network prune），内置网络不会被删除"),
                 icon: "network",
                 color: theme::amber(),
                 selected: sel.networks,
-                right: "无直接空间统计".into(),
+                right: t("无直接空间统计").into(),
             },
             Opt {
-                title: "构建缓存",
-                desc: "清理 BuildKit / Buildah 构建缓存（builder prune），下次构建会变慢",
+                title: t("构建缓存"),
+                desc: t("清理 BuildKit / Buildah 构建缓存（builder prune），下次构建会变慢"),
                 icon: "hard-drive",
                 color: theme::cyan(),
                 selected: sel.build_cache,
-                right: format!("约 {}", format_bytes(cache_reclaim)),
+                right: tf!("约 {}", format_bytes(cache_reclaim)),
             },
         ];
         let mut opt_grid = div().grid().grid_cols(2).gap(px(9.)).w_full();
@@ -376,8 +374,14 @@ impl Whaler {
                                         .child(o.title),
                                 )
                                 .when(
-                                    o.title == "未使用镜像" || o.title == "未使用数据卷",
-                                    |d| d.child(pill("谨慎", theme::amber(), theme::amber_soft())),
+                                    o.title == t("未使用镜像") || o.title == t("未使用数据卷"),
+                                    |d| {
+                                        d.child(pill(
+                                            t("谨慎"),
+                                            theme::amber(),
+                                            theme::amber_soft(),
+                                        ))
+                                    },
                                 ),
                         )
                         .child(
@@ -424,15 +428,15 @@ impl Whaler {
                                     .text_size(px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(theme::text())
-                                    .child("选择要清理的资源"),
+                                    .child(t("选择要清理的资源")),
                             )
                             .child(div().text_size(px(11.5)).text_color(theme::muted()).child(
-                                "默认只勾选安全项；涉及数据删除的选项默认关闭，执行前还会二次确认",
+                                t("默认只勾选安全项；涉及数据删除的选项默认关闭，执行前还会二次确认"),
                             )),
                     )
                     .child(
                         div().flex().items_center().gap(px(7.)).child(
-                            btn_ghost_sm("cleanup-select-safe", Some("shield-check"), "恢复默认")
+                            btn_ghost_sm("cleanup-select-safe", Some("shield-check"), t("恢复默认"))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.cleanup_sel = CleanupSelection::default();
                                     cx.notify();
@@ -453,12 +457,12 @@ impl Whaler {
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme::text())
-                    .child("清理前须知"),
+                    .child(t("清理前须知")),
             )
             .children([
-                ("layers", theme::blue(), "悬空镜像 vs 未使用镜像", "悬空镜像是没有标签的中间层；启用「未使用镜像」会进一步删除所有当前没有容器引用的镜像，之后需要重新拉取。"),
-                ("database", theme::purple(), "数据卷一旦删除无法恢复", "volume prune 会永久删除未挂载的数据卷。请先确认没有容器、备份任务或 Compose 项目仍依赖这些卷。"),
-                ("info", theme::accent(), "正在使用的资源不会被清理", "运行中的容器、被引用的镜像与已连接的网络会被引擎自动跳过；若清理失败，请查看活动日志中的引擎原始错误。"),
+                ("layers", theme::blue(), t("悬空镜像 vs 未使用镜像"), t("悬空镜像是没有标签的中间层；启用「未使用镜像」会进一步删除所有当前没有容器引用的镜像，之后需要重新拉取。")),
+                ("database", theme::purple(), t("数据卷一旦删除无法恢复"), t("volume prune 会永久删除未挂载的数据卷。请先确认没有容器、备份任务或 Compose 项目仍依赖这些卷。")),
+                ("info", theme::accent(), t("正在使用的资源不会被清理"), t("运行中的容器、被引用的镜像与已连接的网络会被引擎自动跳过；若清理失败，请查看活动日志中的引擎原始错误。")),
             ].map(|(ic, color, title, desc)| {
                 div()
                     .flex()

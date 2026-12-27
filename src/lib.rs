@@ -3,6 +3,8 @@ pub mod app;
 pub mod assets;
 pub mod backend;
 pub mod charts;
+pub mod i18n;
+mod i18n_en;
 pub mod input;
 pub mod theme;
 pub mod views;

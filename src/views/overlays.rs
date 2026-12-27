@@ -1,13 +1,15 @@
 use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::*;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use chrono::TimeZone;
 use gpui::prelude::*;
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, Focusable, FontWeight, Rgba, Stateful, div, px,
-    relative, rgb, transparent_black,
+    relative, transparent_black,
 };
 
 fn check_chip(
@@ -195,7 +197,7 @@ fn modal_footer(
         .border_t_1()
         .border_color(theme::border())
         .child(
-            btn_ghost(cancel_id, None, "取消")
+            btn_ghost(cancel_id, None, t("取消"))
                 .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
         )
         .child(confirm)
@@ -240,8 +242,8 @@ impl Whaler {
             list = list.child(empty_state(
                 "search",
                 theme::faint(),
-                "没有匹配的命令",
-                "试试「容器」「镜像」「清理」「设置」等关键词",
+                t("没有匹配的命令"),
+                t("试试「容器」「镜像」「清理」「设置」等关键词"),
             ));
         } else {
             for (idx, it) in items.iter().enumerate() {
@@ -376,16 +378,16 @@ impl Whaler {
                             .text_color(theme::faint())
                             .child(kbd("↑"))
                             .child(kbd("↓"))
-                            .child("选择")
+                            .child(t("选择"))
                             .child(div().w(px(6.)).h(px(0.)))
                             .child(kbd("↵"))
-                            .child("执行"),
+                            .child(t("执行")),
                     )
                     .child(
                         div()
                             .text_size(px(11.))
                             .text_color(theme::faint())
-                            .child("Whaler 命令面板"),
+                            .child(t("Whaler 命令面板")),
                     ),
             );
 
@@ -437,9 +439,9 @@ impl Whaler {
             .w_full()
             .child(
                 labeled_field(
-                    "镜像",
+                    t("目标镜像"),
                     true,
-                    Some("必填 · 本地不存在时自动拉取"),
+                    Some(t("必填 · 本地不存在时自动拉取")),
                     input_box(&image, false, 38.),
                 )
                 .flex_1()
@@ -447,9 +449,9 @@ impl Whaler {
             )
             .child(
                 labeled_field(
-                    "容器名称",
+                    t("容器名称"),
                     false,
-                    Some("留空自动生成"),
+                    Some(t("留空自动生成")),
                     input_box(&name, false, 38.),
                 )
                 .flex_1()
@@ -462,9 +464,9 @@ impl Whaler {
             .w_full()
             .child(
                 labeled_field(
-                    "端口映射",
+                    t("端口映射"),
                     false,
-                    Some("逗号分隔 · 宿主机:容器"),
+                    Some(t("逗号分隔 · 宿主机:容器")),
                     input_box(&ports, true, 38.),
                 )
                 .flex_1()
@@ -472,9 +474,9 @@ impl Whaler {
             )
             .child(
                 labeled_field(
-                    "环境变量",
+                    t("环境变量"),
                     false,
-                    Some("逗号分隔 · KEY=VALUE"),
+                    Some(t("逗号分隔 · KEY=VALUE")),
                     input_box(&env, true, 38.),
                 )
                 .flex_1()
@@ -487,9 +489,9 @@ impl Whaler {
             .w_full()
             .child(
                 labeled_field(
-                    "数据卷挂载",
+                    t("数据卷挂载"),
                     false,
-                    Some("源:目标[:ro]"),
+                    Some(t("源:目标[:ro]")),
                     input_box(&volumes, true, 38.),
                 )
                 .flex_1()
@@ -497,9 +499,9 @@ impl Whaler {
             )
             .child(
                 labeled_field(
-                    "启动命令",
+                    t("启动命令"),
                     false,
-                    Some("覆盖镜像 CMD"),
+                    Some(t("覆盖镜像 CMD")),
                     input_box(&command, true, 38.),
                 )
                 .flex_1()
@@ -511,22 +513,22 @@ impl Whaler {
             .gap(px(12.))
             .w_full()
             .child(
-                labeled_field("网络", false, None, input_box(&network, false, 38.))
+                labeled_field(t("目标网络"), false, None, input_box(&network, false, 38.))
                     .flex_1()
                     .min_w(px(0.)),
             )
             .child(
-                labeled_field("工作目录", false, None, input_box(&workdir, false, 38.))
+                labeled_field(t("工作目录"), false, None, input_box(&workdir, false, 38.))
                     .w(px(120.))
                     .flex_none(),
             )
             .child(
-                labeled_field("内存限制", false, None, input_box(&memory, false, 38.))
+                labeled_field(t("内存限制"), false, None, input_box(&memory, false, 38.))
                     .w(px(96.))
                     .flex_none(),
             )
             .child(
-                labeled_field("CPU 限制", false, None, input_box(&cpus, false, 38.))
+                labeled_field(t("CPU 限制"), false, None, input_box(&cpus, false, 38.))
                     .w(px(82.))
                     .flex_none(),
             );
@@ -577,7 +579,7 @@ impl Whaler {
                 check_chip(
                     "run-toggle-privileged",
                     privileged,
-                    "特权模式",
+                    t("特权模式"),
                     Some("shield-alert"),
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -591,7 +593,7 @@ impl Whaler {
                 check_chip(
                     "run-toggle-rm",
                     auto_remove,
-                    "退出后自动删除",
+                    t("退出后自动删除"),
                     Some("trash-2"),
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -605,7 +607,7 @@ impl Whaler {
                 check_chip(
                     "run-toggle-publish-all",
                     publish_all,
-                    "发布所有暴露端口",
+                    t("发布所有暴露端口"),
                     Some("network"),
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -620,7 +622,7 @@ impl Whaler {
             check_chip(
                 "run-toggle-save",
                 save_template,
-                "保存为启动模板",
+                t("保存为启动模板"),
                 Some("rocket"),
             )
             .on_click(cx.listener(|this, _, window, cx| {
@@ -656,11 +658,11 @@ impl Whaler {
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme::muted())
                     .child(icon("terminal").size(px(14.)).text_color(theme::faint()))
-                    .child("命令预览"),
+                    .child(t("命令预览")),
             )
             .child(
-                btn_ghost_sm("run-copy-preview", Some("copy"), "复制命令").on_click(cx.listener(
-                    move |this, _, _, cx| {
+                btn_ghost_sm("run-copy-preview", Some("copy"), t("复制命令")).on_click(
+                    cx.listener(move |this, _, _, cx| {
                         let profile = this
                             .config
                             .active()
@@ -669,10 +671,15 @@ impl Whaler {
                         if let Modal::Run(m) = &this.modal {
                             let text = m.spec(cx).preview(&profile);
                             cx.write_to_clipboard(ClipboardItem::new_string(text));
-                            this.toast(ToastKind::Info, "已复制命令", "可在终端中直接执行", cx);
+                            this.toast(
+                                ToastKind::Info,
+                                t("已复制命令"),
+                                t("可在终端中直接执行"),
+                                cx,
+                            );
                         }
-                    },
-                )),
+                    }),
+                ),
             );
 
         let body = div()
@@ -695,7 +702,7 @@ impl Whaler {
                             .text_size(px(11.5))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::muted())
-                            .child("重启策略"),
+                            .child(t("重启策略")),
                     )
                     .child(restart_row),
             )
@@ -722,7 +729,7 @@ impl Whaler {
                     .text_size(px(11.))
                     .text_color(theme::faint())
                     .child(icon("info").size(px(13.)))
-                    .child(format!("Enter 快速启动 · 引擎 {}", profile.kind.display())),
+                    .child(tf!("Enter 快速启动 · 引擎 {}", profile.kind.display())),
             )
             .child(
                 div()
@@ -730,19 +737,19 @@ impl Whaler {
                     .items_center()
                     .gap(px(8.))
                     .child(
-                        btn_ghost("run-cancel", None, "取消")
+                        btn_ghost("run-cancel", None, t("取消"))
                             .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
                     )
                     .child(
-                        btn_primary("run-submit", Some("play"), "启动容器")
+                        btn_primary("run-submit", Some("play"), t("启动容器"))
                             .on_click(cx.listener(|this, _, _, cx| this.submit_modal(cx))),
                     ),
             )
             .into_any_element();
 
         modal_shell(
-            "运行新容器",
-            "从镜像创建并启动容器，支持 Docker 与 Podman 双引擎",
+            t("运行新容器"),
+            t("从镜像创建并启动容器，支持 Docker 与 Podman 双引擎"),
             "rocket",
             theme::accent(),
             780.,
@@ -787,9 +794,9 @@ impl Whaler {
             .w_full()
             .child(
                 labeled_field(
-                    "镜像引用",
+                    t("镜像引用"),
                     true,
-                    Some("自动识别 Docker Hub / GHCR / Quay 等仓库"),
+                    Some(t("自动识别 Docker Hub / GHCR / Quay 等仓库")),
                     input_box(&input, true, 40.),
                 ),
             )
@@ -810,21 +817,21 @@ impl Whaler {
                         div()
                             .flex_1()
                             .min_w(px(0.))
-                            .child("拉取完成后会自动出现在镜像列表，并显示在更新雷达中。私有仓库请先在终端执行对应引擎的 login。"),
+                            .child(t("拉取完成后会自动出现在镜像列表，并显示在更新雷达中。私有仓库请先在终端执行对应引擎的 login。")),
                     ),
             )
             .into_any_element();
         let footer = modal_footer(
             "pull-cancel",
             "pull-submit",
-            "开始拉取",
+            t("开始拉取"),
             Some("download"),
             false,
             cx,
         );
         modal_shell(
-            "拉取镜像",
-            "从远程仓库下载镜像到当前引擎",
+            t("拉取镜像"),
+            t("从远程仓库下载镜像到当前引擎"),
             "download",
             theme::blue(),
             540.,
@@ -845,9 +852,9 @@ impl Whaler {
             .gap(px(13.))
             .w_full()
             .child(labeled_field(
-                "数据卷名称",
+                t("数据卷名称"),
                 true,
-                Some("字母、数字、下划线与连字符"),
+                Some(t("字母、数字、下划线与连字符")),
                 input_box(&m.name, true, 38.),
             ))
             .child(
@@ -858,18 +865,18 @@ impl Whaler {
                     .w_full()
                     .child(
                         labeled_field(
-                            "驱动",
+                            t("驱动"),
                             false,
-                            Some("默认 local"),
+                            Some(t("默认 local")),
                             input_box(&m.driver, false, 38.),
                         )
                         .flex_1(),
                     )
                     .child(
                         labeled_field(
-                            "标签",
+                            t("标签"),
                             false,
-                            Some("k=v，逗号分隔"),
+                            Some(t("k=v，逗号分隔")),
                             input_box(&m.labels, true, 38.),
                         )
                         .flex_1(),
@@ -880,22 +887,22 @@ impl Whaler {
                     .text_size(px(11.5))
                     .line_height(px(18.))
                     .text_color(theme::faint())
-                    .child(
+                    .child(t(
                         "命名数据卷由引擎管理，生命周期独立于容器，适合持久化数据库与上传文件。",
-                    ),
+                    )),
             )
             .into_any_element();
         let footer = modal_footer(
             "vol-cancel",
             "vol-submit",
-            "创建数据卷",
+            t("创建数据卷"),
             Some("plus"),
             false,
             cx,
         );
         modal_shell(
-            "新建数据卷",
-            "创建一个可供容器挂载的持久化数据卷",
+            t("新建数据卷"),
+            t("创建一个可供容器挂载的持久化数据卷"),
             "database",
             theme::purple(),
             540.,
@@ -931,9 +938,9 @@ impl Whaler {
             .gap(px(13.))
             .w_full()
             .child(labeled_field(
-                "网络名称",
+                t("网络名称"),
                 true,
-                Some("例如 web-net"),
+                Some(t("例如 web-net")),
                 input_box(&m.name, true, 38.),
             ))
             .child(
@@ -946,7 +953,7 @@ impl Whaler {
                             .text_size(px(11.5))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::muted())
-                            .child("驱动"),
+                            .child(t("驱动")),
                     )
                     .child(drivers),
             )
@@ -958,18 +965,18 @@ impl Whaler {
                     .w_full()
                     .child(
                         labeled_field(
-                            "子网",
+                            t("子网"),
                             false,
-                            Some("可选 · CIDR"),
+                            Some(t("可选 · CIDR")),
                             input_box(&m.subnet, true, 38.),
                         )
                         .flex_1(),
                     )
                     .child(
                         labeled_field(
-                            "网关",
+                            t("网关"),
                             false,
-                            Some("可选"),
+                            Some(t("可选")),
                             input_box(&m.gateway, true, 38.),
                         )
                         .flex_1(),
@@ -979,7 +986,7 @@ impl Whaler {
                 check_chip(
                     "net-internal",
                     internal,
-                    "内部网络（禁止访问外部网络）",
+                    t("内部网络（禁止访问外部网络）"),
                     Some("lock"),
                 )
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -993,14 +1000,14 @@ impl Whaler {
         let footer = modal_footer(
             "net-cancel",
             "net-submit",
-            "创建网络",
+            t("创建网络"),
             Some("plus"),
             false,
             cx,
         );
         modal_shell(
-            "新建网络",
-            "创建自定义容器网络并可选配置子网与网关",
+            t("新建网络"),
+            t("创建自定义容器网络并可选配置子网与网关"),
             "network",
             theme::amber(),
             560.,
@@ -1017,7 +1024,7 @@ impl Whaler {
             .gap(px(13.))
             .w_full()
             .child(
-                labeled_field("Pod 名称", true, Some("Podman 专属资源"), input_box(&m.name, true, 38.)),
+                labeled_field(t("Pod 名称"), true, Some(t("Podman 专属资源")), input_box(&m.name, true, 38.)),
             )
             .child(
                 div()
@@ -1026,11 +1033,11 @@ impl Whaler {
                     .gap(px(12.))
                     .w_full()
                     .child(
-                        labeled_field("发布端口", false, Some("逗号分隔 · 宿主机:容器"), input_box(&m.ports, true, 38.))
+                        labeled_field(t("发布端口"), false, Some(t("逗号分隔 · 宿主机:容器")), input_box(&m.ports, true, 38.))
                             .flex_1(),
                     )
                     .child(
-                        labeled_field("共享命名空间", false, Some("留空使用默认值"), input_box(&m.share, true, 38.))
+                        labeled_field(t("共享命名空间"), false, Some(t("留空使用默认值")), input_box(&m.share, true, 38.))
                             .flex_1(),
                     ),
             )
@@ -1050,21 +1057,21 @@ impl Whaler {
                         div()
                             .flex_1()
                             .min_w(px(0.))
-                            .child("Pod 内的容器共享网络命名空间，可通过 localhost 互相访问；之后创建的容器可用 --pod 加入此 Pod。"),
+                            .child(t("Pod 内的容器共享网络命名空间，可通过 localhost 互相访问；之后创建的容器可用 --pod 加入此 Pod。")),
                     ),
             )
             .into_any_element();
         let footer = modal_footer(
             "pod-cancel",
             "pod-submit",
-            "创建 Pod",
+            t("创建 Pod"),
             Some("plus"),
             false,
             cx,
         );
         modal_shell(
-            "创建 Pod",
-            "Podman 专属：创建共享命名空间的容器组",
+            t("创建 Pod"),
+            t("Podman 专属：创建共享命名空间的容器组"),
             "component",
             theme::purple(),
             560.,
@@ -1092,7 +1099,7 @@ impl Whaler {
             if selected {
                 b = b
                     .bg(theme::surface3())
-                    .border_color(rgb(k.accent()).opacity(0.55));
+                    .border_color(theme::engine_color(k).opacity(0.55));
             } else {
                 b = b
                     .bg(theme::surface2())
@@ -1112,14 +1119,18 @@ impl Whaler {
                     )
                     .child(div().text_size(px(10.5)).text_color(theme::faint()).child(
                         if k == EngineKind::Docker {
-                            "docker CLI · 支持 Compose"
+                            t("docker CLI · 支持 Compose")
                         } else {
-                            "podman CLI · 支持 Pod"
+                            t("podman CLI · 支持 Pod")
                         },
                     )),
             );
             if selected {
-                b = b.child(icon("check").size(px(15.)).text_color(rgb(k.accent())));
+                b = b.child(
+                    icon("check")
+                        .size(px(15.))
+                        .text_color(theme::engine_color(k)),
+                );
             }
             b = b.on_click(cx.listener(move |this, _, _, cx| {
                 if let Modal::AddProfile(p) = &mut this.modal {
@@ -1143,52 +1154,52 @@ impl Whaler {
                     .w_full()
                     .child(
                         labeled_field(
-                            "连接名称",
+                            t("连接名称"),
                             false,
-                            Some("用于区分多个引擎"),
+                            Some(t("用于区分多个引擎")),
                             input_box(&m.name, false, 38.),
                         )
                         .flex_1(),
                     )
                     .child(
                         labeled_field(
-                            "可执行文件",
+                            t("可执行文件"),
                             false,
-                            Some("留空使用默认命令"),
+                            Some(t("留空使用默认命令")),
                             input_box(&m.binary, true, 38.),
                         )
                         .flex_1(),
                     ),
             )
             .child(labeled_field(
-                "全局参数",
+                t("全局参数"),
                 false,
-                Some("插入到子命令之前"),
+                Some(t("插入到子命令之前")),
                 input_box(&m.args, true, 38.),
             ))
             .child(theme_help_box(&[
                 (
-                    "远程 Docker",
-                    "二进制 docker，参数 --context prod 或 --host ssh://user@host",
+                    t("远程 Docker"),
+                    t("二进制 docker，参数 --context prod 或 --host ssh://user@host"),
                 ),
                 (
-                    "远程 Podman",
-                    "二进制 podman，参数 --remote --url ssh://user@host 或 --connection prod",
+                    t("远程 Podman"),
+                    t("二进制 podman，参数 --remote --url ssh://user@host 或 --connection prod"),
                 ),
-                ("Windows", "自定义 docker.exe / podman.exe 的完整路径"),
+                ("Windows", t("自定义 docker.exe / podman.exe 的完整路径")),
             ]))
             .into_any_element();
         let footer = modal_footer(
             "profile-cancel",
             "profile-submit",
-            "添加并切换",
+            t("添加并切换"),
             Some("plus"),
             false,
             cx,
         );
         modal_shell(
-            "添加引擎连接",
-            "接入本地或远程 Docker / Podman 引擎",
+            t("添加引擎连接"),
+            t("接入本地或远程 Docker / Podman 引擎"),
             "server",
             theme::accent(),
             600.,
@@ -1204,29 +1215,31 @@ impl Whaler {
             .flex_col()
             .gap(px(12.))
             .child(labeled_field(
-                "新的容器名称",
+                t("新的容器名称"),
                 true,
-                Some("仅允许字母、数字、_ . -"),
+                Some(t("仅允许字母、数字、_ . -")),
                 input_box(&m.name, false, 38.),
             ))
             .child(
                 div()
                     .text_size(px(11.5))
                     .text_color(theme::faint())
-                    .child("重命名不会中断容器运行，但依赖旧名称的脚本与网络别名需要同步更新。"),
+                    .child(t(
+                        "重命名不会中断容器运行，但依赖旧名称的脚本与网络别名需要同步更新。",
+                    )),
             )
             .into_any_element();
         let footer = modal_footer(
             "rename-cancel",
             "rename-submit",
-            "重命名",
+            t("重命名"),
             Some("check"),
             false,
             cx,
         );
         modal_shell(
-            "重命名容器",
-            "为容器设置一个更易识别的名称",
+            t("重命名容器"),
+            t("为容器设置一个更易识别的名称"),
             "file-text",
             theme::blue(),
             500.,
@@ -1252,7 +1265,7 @@ impl Whaler {
                     .text_size(px(11.5))
                     .text_color(theme::muted())
                     .child(icon("layers").size(px(14.)).text_color(theme::faint()))
-                    .child("源镜像")
+                    .child(t("源镜像"))
                     .child(
                         div()
                             .flex_1()
@@ -1264,9 +1277,9 @@ impl Whaler {
                     ),
             )
             .child(labeled_field(
-                "新的镜像标签",
+                t("新的镜像标签"),
                 true,
-                Some("仓库/名称:标签"),
+                Some(t("仓库/名称:标签")),
                 input_box(&m.target, true, 38.),
             ))
             .child(
@@ -1274,20 +1287,22 @@ impl Whaler {
                     .text_size(px(11.5))
                     .line_height(px(18.))
                     .text_color(theme::faint())
-                    .child("为同一镜像创建额外引用，常用于推送前标记版本号，例如 myapp:v1.2.0。"),
+                    .child(t(
+                        "为同一镜像创建额外引用，常用于推送前标记版本号，例如 myapp:v1.2.0。",
+                    )),
             )
             .into_any_element();
         let footer = modal_footer(
             "tag-cancel",
             "tag-submit",
-            "创建标签",
+            t("创建标签"),
             Some("tag"),
             false,
             cx,
         );
         modal_shell(
-            "标记镜像",
-            "为镜像创建新的仓库 / 标签引用",
+            t("标记镜像"),
+            t("为镜像创建新的仓库 / 标签引用"),
             "tag",
             theme::cyan(),
             500.,
@@ -1324,7 +1339,7 @@ impl Whaler {
                         .text_size(px(11.5))
                         .text_color(theme::amber())
                         .child(icon("triangle-alert").size(px(14.)))
-                        .child("危险操作 · 执行前请再次确认"),
+                        .child(t("危险操作 · 执行前请再次确认")),
                 )
             })
             .into_any_element();
@@ -1342,7 +1357,7 @@ impl Whaler {
         );
         modal_shell(
             m.title.clone(),
-            "请确认是否继续执行该操作",
+            t("请确认是否继续执行该操作"),
             if m.danger { "triangle-alert" } else { "info" },
             color,
             480.,
@@ -1363,29 +1378,32 @@ impl Whaler {
         let (title, subtitle, icon_name, icon_color): (String, String, &'static str, Rgba) =
             match drawer {
                 Drawer::Image { image, .. } => (
-                    "镜像详情".into(),
+                    t("镜像详情").into(),
                     image.reference(),
                     "layers",
                     theme::blue(),
                 ),
                 Drawer::Volume(v) => (
-                    "数据卷详情".into(),
+                    t("数据卷详情").into(),
                     v.name.clone(),
                     "database",
                     theme::purple(),
                 ),
-                Drawer::Network(n) => {
-                    ("网络详情".into(), n.name.clone(), "network", theme::amber())
-                }
+                Drawer::Network(n) => (
+                    t("网络详情").into(),
+                    n.name.clone(),
+                    "network",
+                    theme::amber(),
+                ),
                 Drawer::Pod(p) => (
-                    "Pod 详情".into(),
+                    t("Pod 详情").into(),
                     p.name.clone(),
                     "component",
                     theme::purple(),
                 ),
                 Drawer::Activity => (
-                    "活动日志".into(),
-                    "当前会话中的变更操作与执行结果".into(),
+                    t("活动日志").into(),
+                    t("当前会话中的变更操作与执行结果").into(),
                     "history",
                     theme::accent(),
                 ),
@@ -1423,7 +1441,7 @@ impl Whaler {
                     .items_center()
                     .gap(px(8.))
                     .child(
-                        btn_primary("drawer-image-run", Some("rocket"), "用此镜像运行容器")
+                        btn_primary("drawer-image-run", Some("rocket"), t("用此镜像运行容器"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.drawer = None;
                                 let spec = RunSpec {
@@ -1434,10 +1452,10 @@ impl Whaler {
                             })),
                     )
                     .child(
-                        btn_secondary("drawer-image-copy", Some("copy"), "复制引用").on_click(
+                        btn_secondary("drawer-image-copy", Some("copy"), t("复制引用")).on_click(
                             cx.listener({
                                 let r = ref_name.clone();
-                                move |this, _, _, cx| this.copy_text(r.clone(), "镜像引用", cx)
+                                move |this, _, _, cx| this.copy_text(r.clone(), t("镜像引用"), cx)
                             }),
                         ),
                     );
@@ -1456,7 +1474,7 @@ impl Whaler {
                                     .size(px(16.))
                                     .text_color(theme::accent()),
                             )
-                            .child("正在读取镜像详细信息…"),
+                            .child(t("正在读取镜像详细信息…")),
                     );
                 } else if let Some(err) = error {
                     body = body.child(error_box(err));
@@ -1466,21 +1484,21 @@ impl Whaler {
                         .child(div().flex().gap(px(8.)).children([
                             mini_stat("镜像 ID", short_id(&d.id), theme::text()),
                             mini_stat("体积", format_bytes(d.size_bytes), theme::text()),
-                            mini_stat("层数", format!("{} 层", d.layers), theme::text()),
+                            mini_stat("层数", tf!("{} 层", d.layers), theme::text()),
                         ]))
                         .child(info_card(
-                            "基本信息",
+                            t("基本信息"),
                             vec![
                                 info_row(
-                                    "创建时间",
+                                    t("创建时间"),
                                     crate::backend::models::parse_timestamp(&d.created)
                                         .map(crate::backend::models::humanize_epoch)
                                         .unwrap_or_else(|| d.created.clone()),
                                     false,
                                 ),
-                                info_row("架构", format!("{} / {}", d.os, d.architecture), true),
+                                info_row(t("架构"), format!("{} / {}", d.os, d.architecture), true),
                                 info_row(
-                                    "作者",
+                                    t("作者"),
                                     if d.author.is_empty() {
                                         "—".into()
                                     } else {
@@ -1489,7 +1507,7 @@ impl Whaler {
                                     false,
                                 ),
                                 info_row(
-                                    "工作目录",
+                                    t("工作目录"),
                                     if d.working_dir.is_empty() {
                                         "—".into()
                                     } else {
@@ -1517,13 +1535,13 @@ impl Whaler {
                                 ),
                             ],
                         ))
-                        .child(chips_card("仓库标签", &d.repo_tags, theme::blue()))
-                        .child(chips_card("仓库摘要", &d.repo_digests, theme::accent()))
-                        .child(list_card("环境变量", &d.env, theme::FONT_MONO))
+                        .child(chips_card(t("仓库标签"), &d.repo_tags, theme::blue()))
+                        .child(chips_card(t("仓库摘要"), &d.repo_digests, theme::accent()))
+                        .child(list_card(t("环境变量"), &d.env, theme::FONT_MONO))
                         .child(info_card(
-                            "标签",
+                            t("标签"),
                             if d.labels.is_empty() {
-                                vec![info_row("", "没有标签", false)]
+                                vec![info_row("", t("没有标签"), false)]
                             } else {
                                 d.labels.iter().map(|(k, v)| kv_row(k, v, 140.)).collect()
                             },
@@ -1533,7 +1551,7 @@ impl Whaler {
                                 .flex()
                                 .flex_col()
                                 .gap(px(7.))
-                                .child(section_label("原始 INSPECT JSON"))
+                                .child(section_label(t("原始 INSPECT JSON")))
                                 .child(code_block(d.raw.clone(), 11.0)),
                         );
                 }
@@ -1544,18 +1562,18 @@ impl Whaler {
                 let mp = vol.mountpoint.clone();
                 body = body
                     .child(div().flex().items_center().gap(px(8.)).child(
-                        btn_secondary("drawer-vol-copy", Some("copy"), "复制挂载点").on_click(
+                        btn_secondary("drawer-vol-copy", Some("copy"), t("复制挂载点")).on_click(
                             cx.listener(move |this, _, _, cx| {
-                                this.copy_text(mp.clone(), "挂载点", cx)
+                                this.copy_text(mp.clone(), t("挂载点"), cx)
                             }),
                         ),
                     ))
                     .child(info_card(
-                        "概要",
+                        t("概要"),
                         vec![
-                            info_row("名称", vol.name.clone(), true),
+                            info_row(t("名称"), vol.name.clone(), true),
                             info_row(
-                                "驱动",
+                                t("驱动"),
                                 if vol.driver.is_empty() {
                                     "—".into()
                                 } else {
@@ -1564,7 +1582,7 @@ impl Whaler {
                                 false,
                             ),
                             info_row(
-                                "作用域",
+                                t("作用域"),
                                 if vol.scope.is_empty() {
                                     "local".into()
                                 } else {
@@ -1573,7 +1591,7 @@ impl Whaler {
                                 false,
                             ),
                             info_row(
-                                "创建时间",
+                                t("创建时间"),
                                 if vol.created.is_empty() {
                                     "—".into()
                                 } else {
@@ -1581,17 +1599,17 @@ impl Whaler {
                                 },
                                 false,
                             ),
-                            info_row("挂载点", vol.mountpoint.clone(), true),
+                            info_row(t("挂载点"), vol.mountpoint.clone(), true),
                         ],
                     ))
-                    .child(pairs_card("标签", &vol.labels))
-                    .child(pairs_card("驱动选项", &vol.options))
+                    .child(pairs_card(t("标签"), &vol.labels))
+                    .child(pairs_card(t("驱动选项"), &vol.options))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(px(7.))
-                            .child(section_label("原始 INSPECT JSON"))
+                            .child(section_label(t("原始 INSPECT JSON")))
                             .child(code_block(
                                 if vol.raw.is_empty() {
                                     "{}".into()
@@ -1614,17 +1632,17 @@ impl Whaler {
                             div()
                                 .text_size(px(11.))
                                 .text_color(theme::faint())
-                                .child("正在被容器使用的数据卷无法删除"),
+                                .child(t("正在被容器使用的数据卷无法删除")),
                         )
                         .child(
-                            btn_danger_ghost("drawer-vol-delete", Some("trash-2"), "删除数据卷").on_click(cx.listener(
+                            btn_danger_ghost("drawer-vol-delete", Some("trash-2"), t("删除数据卷")).on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     this.drawer = None;
                                     this.open_confirm(
                                         ConfirmModal {
-                                            title: "删除数据卷".into(),
-                                            message: format!("确定要删除数据卷「{}」吗？卷内的持久化数据将被永久删除，无法恢复。", name_for_del),
-                                            confirm_label: "删除数据卷".into(),
+                                            title: t("删除数据卷").into(),
+                                            message: tf!("确定要删除数据卷「{}」吗？卷内的持久化数据将被永久删除，无法恢复。", name_for_del),
+                                            confirm_label: t("删除数据卷").into(),
                                             danger: true,
                                             action: ConfirmAction::RemoveVolume { name: name_for_del.clone() },
                                         },
@@ -1642,14 +1660,14 @@ impl Whaler {
                     matches!(net.name.as_str(), "bridge" | "host" | "none" | "podman");
                 body = body
                     .child(info_card(
-                        "概要",
+                        t("概要"),
                         vec![
-                            info_row("名称", net.name.clone(), true),
+                            info_row(t("名称"), net.name.clone(), true),
                             info_row("ID", short_id(&net.id), true),
-                            info_row("驱动", net.driver.clone(), false),
-                            info_row("作用域", net.scope.clone(), false),
+                            info_row(t("驱动"), net.driver.clone(), false),
+                            info_row(t("作用域"), net.scope.clone(), false),
                             info_row(
-                                "子网",
+                                t("子网"),
                                 if net.subnet.is_empty() {
                                     "—".into()
                                 } else {
@@ -1658,7 +1676,7 @@ impl Whaler {
                                 true,
                             ),
                             info_row(
-                                "网关",
+                                t("网关"),
                                 if net.gateway.is_empty() {
                                     "—".into()
                                 } else {
@@ -1667,17 +1685,22 @@ impl Whaler {
                                 true,
                             ),
                             info_row(
-                                "内部网络",
-                                if net.internal { "是" } else { "否" }.to_string(),
+                                t("内部网络"),
+                                if net.internal { t("是") } else { t("否") }.to_string(),
                                 false,
                             ),
                             info_row(
                                 "IPv6",
-                                if net.ipv6 { "已启用" } else { "未启用" }.to_string(),
+                                if net.ipv6 {
+                                    t("已启用")
+                                } else {
+                                    t("未启用")
+                                }
+                                .to_string(),
                                 false,
                             ),
                             info_row(
-                                "创建时间",
+                                t("创建时间"),
                                 if net.created.is_empty() {
                                     "—".into()
                                 } else {
@@ -1687,14 +1710,18 @@ impl Whaler {
                             ),
                         ],
                     ))
-                    .child(chips_card("已连接容器", &net.containers, theme::accent()))
-                    .child(pairs_card("标签", &net.labels))
+                    .child(chips_card(
+                        t("已连接容器"),
+                        &net.containers,
+                        theme::accent(),
+                    ))
+                    .child(pairs_card(t("标签"), &net.labels))
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap(px(7.))
-                            .child(section_label("原始 INSPECT JSON"))
+                            .child(section_label(t("原始 INSPECT JSON")))
                             .child(code_block(
                                 if net.raw.is_empty() {
                                     "{}".into()
@@ -1718,18 +1745,18 @@ impl Whaler {
                             div()
                                 .text_size(px(11.))
                                 .text_color(theme::faint())
-                                .child(if default_net { "引擎内置网络不可删除" } else { "仍有容器连接时无法删除网络" }),
+                                .child(if default_net { t("引擎内置网络不可删除") } else { t("仍有容器连接时无法删除网络") }),
                         )
                         .when(!default_net, |d| {
                             d.child(
-                                btn_danger_ghost("drawer-net-delete", Some("trash-2"), "删除网络").on_click(cx.listener(
+                                btn_danger_ghost("drawer-net-delete", Some("trash-2"), t("删除网络")).on_click(cx.listener(
                                     move |this, _, _, cx| {
                                         this.drawer = None;
                                         this.open_confirm(
                                             ConfirmModal {
-                                                title: "删除网络".into(),
-                                                message: format!("确定要删除网络「{name}」吗？请确保没有容器仍在使用它。"),
-                                                confirm_label: "删除网络".into(),
+                                                title: t("删除网络").into(),
+                                                message: tf!("确定要删除网络「{}」吗？请确保没有容器仍在使用它。", name),
+                                                confirm_label: t("删除网络").into(),
                                                 danger: true,
                                                 action: ConfirmAction::RemoveNetwork { name: name.clone() },
                                             },
@@ -1751,7 +1778,7 @@ impl Whaler {
                         div()
                             .text_size(px(12.))
                             .text_color(theme::faint())
-                            .child("此 Pod 中没有业务容器"),
+                            .child(t("此 Pod 中没有业务容器")),
                     );
                 }
                 for c in &pod.containers {
@@ -1783,15 +1810,15 @@ impl Whaler {
                 }
                 body = body
                     .child(info_card(
-                        "概要",
+                        t("概要"),
                         vec![
-                            info_row("名称", pod.name.clone(), true),
+                            info_row(t("名称"), pod.name.clone(), true),
                             info_row("ID", short_id(&pod.id), true),
-                            info_row("状态", pod.state_label().to_string(), false),
-                            info_row("创建时间", pod.created.clone(), false),
-                            info_row("基础设施容器", short_id(&pod.infra_id), true),
+                            info_row(t("状态"), pod.state_label().to_string(), false),
+                            info_row(t("创建时间"), pod.created.clone(), false),
+                            info_row(t("基础设施容器"), short_id(&pod.infra_id), true),
                             info_row(
-                                "网络",
+                                t("网络"),
                                 if pod.networks.is_empty() {
                                     "—".into()
                                 } else {
@@ -1806,7 +1833,7 @@ impl Whaler {
                             .flex()
                             .flex_col()
                             .gap(px(6.))
-                            .child(section_label("包含的容器"))
+                            .child(section_label(t("包含的容器")))
                             .child(cl),
                     )
                     .child(
@@ -1814,7 +1841,7 @@ impl Whaler {
                             .flex()
                             .flex_col()
                             .gap(px(7.))
-                            .child(section_label("原始 JSON"))
+                            .child(section_label(t("原始 JSON")))
                             .child(code_block(
                                 if pod.raw.is_empty() {
                                     "{}".into()
@@ -1834,14 +1861,14 @@ impl Whaler {
                         .border_t_1()
                         .border_color(theme::border())
                         .child(
-                            btn_danger_ghost("drawer-pod-delete", Some("trash-2"), "删除 Pod").on_click(cx.listener(
+                            btn_danger_ghost("drawer-pod-delete", Some("trash-2"), t("删除 Pod")).on_click(cx.listener(
                                 move |this, _, _, cx| {
                                     this.drawer = None;
                                     this.open_confirm(
                                         ConfirmModal {
-                                            title: "删除 Pod".into(),
-                                            message: format!("确定要强制删除 Pod「{pod_name}」及其中的所有容器吗？未持久化的数据将丢失。"),
-                                            confirm_label: "删除 Pod".into(),
+                                            title: t("删除 Pod").into(),
+                                            message: tf!("确定要强制删除 Pod「{}」及其中的所有容器吗？未持久化的数据将丢失。", pod_name),
+                                            confirm_label: t("删除 Pod").into(),
                                             danger: true,
                                             action: ConfirmAction::RemovePod { name: pod_name.clone() },
                                         },
@@ -1858,8 +1885,8 @@ impl Whaler {
                     body = body.child(empty_state(
                         "history",
                         theme::faint(),
-                        "还没有操作记录",
-                        "启动、停止、删除、拉取等变更操作及结果会记录在这里",
+                        t("还没有操作记录"),
+                        t("启动、停止、删除、拉取等变更操作及结果会记录在这里"),
                     ));
                 } else {
                     let mut list = div().flex().flex_col().gap(px(8.));
@@ -1925,28 +1952,30 @@ impl Whaler {
                     }
                     body = body.child(list);
                 }
-                footer =
-                    Some(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .px(px(20.))
-                            .py(px(14.))
-                            .border_t_1()
-                            .border_color(theme::border())
-                            .child(div().text_size(px(11.)).text_color(theme::faint()).child(
-                                format!("共 {} 条记录 · 仅保留本次会话", self.activity.len()),
-                            ))
-                            .child(
-                                btn_ghost_sm("drawer-activity-clear", Some("trash-2"), "清空记录")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.activity.clear();
-                                        cx.notify();
-                                    })),
-                            )
-                            .into_any_element(),
-                    );
+                footer = Some(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px(px(20.))
+                        .py(px(14.))
+                        .border_t_1()
+                        .border_color(theme::border())
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(theme::faint())
+                                .child(tf!("共 {} 条记录 · 仅保留本次会话", self.activity.len())),
+                        )
+                        .child(
+                            btn_ghost_sm("drawer-activity-clear", Some("trash-2"), t("清空记录"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.activity.clear();
+                                    cx.notify();
+                                })),
+                        )
+                        .into_any_element(),
+                );
             }
         }
 
@@ -2088,7 +2117,7 @@ fn list_card(title: &'static str, items: &[String], font: &'static str) -> Div {
             div()
                 .text_size(px(12.))
                 .text_color(theme::faint())
-                .child("暂无数据"),
+                .child(t("暂无数据")),
         );
     } else {
         for it in items {
@@ -2117,7 +2146,7 @@ fn chips_card(title: &'static str, items: &[String], color: Rgba) -> Div {
             div()
                 .text_size(px(12.))
                 .text_color(theme::faint())
-                .child("暂无"),
+                .child(t("暂无")),
         );
     } else {
         for it in items {
@@ -2149,7 +2178,7 @@ fn pairs_card(title: &'static str, map: &std::collections::BTreeMap<String, Stri
                 .py(px(4.))
                 .text_size(px(11.5))
                 .text_color(theme::faint())
-                .child("暂无"),
+                .child(t("暂无")),
         ]
     } else {
         map.iter().map(|(k, v)| kv_row(k, v, 132.)).collect()

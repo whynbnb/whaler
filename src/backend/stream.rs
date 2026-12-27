@@ -1,5 +1,6 @@
 use super::engine::base_command;
 use super::models::Profile;
+use crate::tf;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Stdio};
 use std::sync::{Arc, Mutex};
@@ -24,7 +25,7 @@ impl LineStream {
             .stderr(Stdio::piped());
         let mut child = cmd
             .spawn()
-            .map_err(|e| format!("无法启动流式命令 `{}`：{e}", profile.binary))?;
+            .map_err(|e| tf!("无法启动流式命令 `{}`：{}", profile.binary, e))?;
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         let lines: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));

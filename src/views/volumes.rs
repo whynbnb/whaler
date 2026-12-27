@@ -1,5 +1,7 @@
 use crate::app::*;
 use crate::assets::icon;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
@@ -40,10 +42,10 @@ impl Whaler {
                     .gap(px(8.))
                     .text_size(px(12.5))
                     .text_color(theme::muted())
-                    .child(format!("共 {} 个数据卷", all.len()))
+                    .child(tf!("共 {} 个数据卷", all.len()))
                     .when(!q.is_empty(), |d| {
                         d.child(pill(
-                            format!("筛选出 {} 个", filtered.len()),
+                            tf!("筛选出 {} 个", filtered.len()),
                             theme::accent(),
                             theme::accent_soft(),
                         ))
@@ -60,11 +62,11 @@ impl Whaler {
                 .child(empty_state(
                     "database",
                     theme::purple(),
-                    "还没有数据卷",
-                    "数据卷用于持久化数据库、上传文件与配置；运行容器时挂载，或点击「新建数据卷」创建",
+                    t("还没有数据卷"),
+                    t("数据卷用于持久化数据库、上传文件与配置；运行容器时挂载，或点击「新建数据卷」创建"),
                 ))
                 .child(
-                    btn_primary("empty-new-volume", Some("plus"), "新建数据卷")
+                    btn_primary("empty-new-volume", Some("plus"), t("新建数据卷"))
                         .on_click(cx.listener(|this, _, _, cx| this.open_create_volume_modal(cx))),
                 )
                 .into_any_element()
@@ -73,8 +75,8 @@ impl Whaler {
                 .child(empty_state(
                     "search",
                     theme::faint(),
-                    "没有匹配的数据卷",
-                    "尝试更换搜索关键字，或清空筛选条件",
+                    t("没有匹配的数据卷"),
+                    t("尝试更换搜索关键字，或清空筛选条件"),
                 ))
                 .into_any_element()
         } else {
@@ -152,10 +154,7 @@ impl Whaler {
                                             div()
                                                 .text_size(px(10.5))
                                                 .text_color(theme::faint())
-                                                .child(format!(
-                                                    "创建于 {}",
-                                                    if v.created.is_empty() { "—" } else { &v.created }
-                                                )),
+                                                .child(tf!("创建于 {}", if v.created.is_empty() { "—" } else { &v.created })),
                                         ),
                                 )
                                 .child(icon("chevron-right").size(px(15.)).text_color(theme::faint())),
@@ -202,7 +201,7 @@ impl Whaler {
                                     div()
                                         .text_size(px(10.5))
                                         .text_color(theme::faint())
-                                        .child("点击卡片查看完整 Inspect 信息"),
+                                        .child(t("点击卡片查看完整 Inspect 信息")),
                                 )
                                 .child(
                                     div()
@@ -213,7 +212,7 @@ impl Whaler {
                                             icon_btn(format!("vol-copy-{i}"), "copy", theme::faint(), theme::text())
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     cx.stop_propagation();
-                                                    this.copy_text(copy_mp.clone(), "数据卷挂载点", cx);
+                                                    this.copy_text(copy_mp.clone(), t("数据卷挂载点"), cx);
                                                 })),
                                         )
                                         .child(
@@ -223,9 +222,9 @@ impl Whaler {
                                                     let name = del_name.clone();
                                                     this.open_confirm(
                                                         ConfirmModal {
-                                                            title: "删除数据卷".into(),
-                                                            message: format!("确定要删除数据卷「{name}」吗？卷内的持久化数据将被永久删除，且无法恢复。"),
-                                                            confirm_label: "删除数据卷".into(),
+                                                            title: t("删除数据卷").into(),
+                                                            message: tf!("确定要删除数据卷「{}」吗？卷内的持久化数据将被永久删除，且无法恢复。", name),
+                                                            confirm_label: t("删除数据卷").into(),
                                                             danger: true,
                                                             action: ConfirmAction::RemoveVolume { name },
                                                         },
@@ -247,7 +246,7 @@ impl Whaler {
                     div()
                         .text_size(px(11.))
                         .text_color(theme::faint())
-                        .child("提示：正在被容器使用的数据卷无法删除；删除前请先停止并移除相关容器，或先备份数据。"),
+                        .child(t("提示：正在被容器使用的数据卷无法删除；删除前请先停止并移除相关容器，或先备份数据。")),
                 )
                 .into_any_element()
         };

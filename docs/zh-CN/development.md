@@ -23,9 +23,9 @@
 ## 1. 开始之前
 
 - 如果计划修改状态管理、异步任务或后端命令，请先阅读[架构说明](architecture.md)。
-- 浏览[用户指南](user-guide.md)，了解代码与文档中引用的中文界面标签。
+- 浏览[用户指南](user-guide.md)，了解代码与文档中引用的界面标签（以“简体中文 + 英文释义”书写）。
 - 修改前后都应确保 `cargo test --lib` 通过。
-- Whaler 的界面文字目前为硬编码简体中文。在实现多语言之前，新的用户可见字符串请遵循同一约定（见[路线图](roadmap.md#5-界面多语言)）。
+- 界面文案通过 `t()`/`tf!()` 本地化，以简体中文源字符串作为查找键。新的用户可见字符串必须包装并添加到 `src/i18n_en.rs`；不要在 `theme.rs` 之外硬编码颜色（见[架构说明：国际化](architecture.md#57-国际化i18nrsi18n_enrs)与[主题](architecture.md#53-主题与设计-token)）。
 
 ## 2. 工具链与平台依赖
 
@@ -33,6 +33,7 @@
 
 - edition 2024（需要较新的工具链；开发验证版本为 `rustc 1.103.0-nightly`）。
 - `cargo`、`rustfmt`（用于 `cargo fmt`）。
+- 语言/主题不需要额外系统依赖：`Cargo.toml` 中的 `sys-locale` 读取操作系统 locale，外观跟随 GPUI 窗口外观。
 
 ### Linux
 
@@ -72,7 +73,7 @@ cargo check                         # 快速类型/警告检查
 
 首次构建依赖较多（GPUI、渲染器、wgpu、ureq/rustls），可能耗时较长；之后的增量构建很快。
 
-**窗口默认值：** 1520×960 逻辑像素，最小 1320×800，原生窗口装饰，app id 为 `whaler`，初始标题为 “Whaler”。渲染时原生标题会更新为 `Whaler · <页面> — <配置>`。
+**窗口默认值：** 1520×960 逻辑像素，最小 1320×800，原生窗口装饰，app id 为 `whaler`，初始标题为 “Whaler”。渲染时原生标题会更新为 `Whaler · <页面或“设置”> — <配置>`。
 
 **环境变量：**
 
@@ -96,15 +97,18 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 
 ### 4.2 单元测试覆盖范围
 
-全部位于 `src/backend/` 中的 `#[cfg(test)]` 模块：
+共 **26 个通过的测试**，另有 1 个默认忽略的网络测试。测试位于对应模块旁的 `#[cfg(test)]` 中（多数在 `src/backend/`，i18n/主题测试位于 crate 根）：
 
 | 模块 | 测试内容 |
 | --- | --- |
 | `models.rs` | 人类可读大小的解析与格式化；`RunSpec::args()`/`preview()` 构造（含带引号的命令）；多种时间戳格式解析 |
 | `engine.rs` | Docker 端口字符串解析与基线端口合并；Docker 容器行解析（含 Compose 标签）；Podman 统计 JSON 形态；两种引擎的事件行解析；ANSI 清理 |
 | `audit.rs` | 干净容器得 100 分/A 级；危险容器累计高危发现且得分很低，凭据值不出现在发现中；敏感路径边界匹配 |
-| `config.rs` | `new_profile` 参数解析与默认二进制；`sanitize` 修复缺失的当前配置、空二进制、非法刷新间隔 |
+| `config.rs` | `new_profile` 参数解析与默认二进制；`sanitize` 修复缺失的当前配置、空二进制、非法刷新间隔；旧配置的 `theme`/`language` 默认为 `system` 且显式值可正确解析 |
 | `registry.rs` | Docker 官方镜像引用归一化；Podman 完全限定引用；GHCR 与 Quay 解析；悬空引用；Bearer 质询解析；本地摘要选择；默认忽略的真实 GHCR 查询 |
+| `theme.rs` | 在系统深色/浅色条件下 `ThemeMode`（System/Dark/Light）的解析 |
+| `i18n.rs` | `LanguageMode` 解析；位置 `{}` 模板替换边界情况 |
+| `i18n_en.rs` | 英文表有序且非空、每条 `{}` 占位符数量一致、已知翻译验证 |
 
 默认情况下测试不访问网络或引擎，便于在任何 CI 环境运行。被忽略的真实 Registry 测试使用 `ghcr.io/dockur/windows:5.07`，在阻断 GHCR 的网络中可能失败。
 
@@ -123,19 +127,28 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 - **巡检规则：** 通过基础辅助函数构造 `ContainerDetail`，修改风险字段后断言发现/得分，并确认凭据值不出现在详情字符串中。
 - **Registry 逻辑：** 针对新的主机/端口形态测试引用解析与质询解析；网络测试保持 `#[ignore]`。
 - **配置修正：** 为新增字段的默认值/迁移补充用例。
+- **i18n/主题：** 翻译添加到排序表（占位符一致性测试会校验 `{}` 数量）；主题解析保持纯函数并补充测试。
 
 ### 4.5 已知测试缺口
 
-- 没有自动化 UI/组件测试，渲染与交互靠人工验证。
+- 没有自动化 UI/组件测试，渲染与交互靠人工验证（两套主题与两种语言都应抽查）。
 - 没有 `LineStream` 进程生命周期的专项测试（仅通过真实使用与手动验证间接覆盖）。
 - 没有针对 Docker/Podman 远程连接的测试。
+- 没有自动检查源码中每个中文字面量是否都被 `t()`/`tf!()` 包装；依赖代码评审与英文模式下的手动检查。
+
+### 4.6 翻译与主题规则
+
+- **源字符串作键：** 用 `t("简体中文")` 或 `tf!("… {} …", args)` 包装 UI/后端消息；持久化/动态字符串（如内置模板名称）使用 `tr(...)`。占位符只用位置 `{}`，`:?`/`: .1` 等格式在调用处预先格式化。
+- **翻译表：** 将英文文本加入 `src/i18n_en.rs`，保持 key 排序且 `{}` 数量一致。语境冲突时使用不同的中文源字符串（如字段标签与页面标题）。
+- **禁止硬编码颜色：** 渲染时通过 `theme::*` 访问函数读取颜色。不要把主题函数返回的 `Rgba` 跨帧缓存或存入状态，否则切换主题不会更新。新增 token 时同时添加到 `DARK` 与 `LIGHT`。
+- **预生成字符串：** 存入状态的预生成文本（巡检发现、更新结果、快照错误、活动日志）使用生成时的语言；`set_language_mode` 会刷新快照、重新巡检并重新扫描更新。历史活动/Toast 有意保留原始语言。
 
 ## 5. 手动验收清单
 
 请使用可丢弃的容器/Pod 集合，或在结束后自行清理。用真实 Docker 或 Podman 引擎运行 debug 或 release 二进制，并在发布前检查以下项目。
 
 ### 启动与引擎
-- [ ] 全新配置（没有 `~/.config/whaler/config.json`）：应用打开后位于工作台与 Local Docker；Docker 不可用时显示带可读错误的离线卡片。
+- [ ] 全新配置（没有 `~/.config/whaler/config.json`）：应用打开后位于工作台与 Local Docker；Docker 不可用时显示带可读错误的离线卡片。缺少 `theme`/`language` 时跟随系统外观与 locale（`zh*` → 中文，其余英文）。
 - [ ] 引擎切换器在切换器卡片下方正确打开；切换到 Local Podman 后数据重置、侧边栏出现 Pods，标题栏更新。
 - [ ] 用空字段添加连接（默认 Docker）；添加或切换到 Podman 连接；删除非当前配置可用；删除最后一个配置被拒绝。
 - [ ] 停止引擎（或切换到错误连接）：出现离线卡片；修复/重试后数据恢复，事件流自动恢复。
@@ -167,11 +180,13 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 - [ ] 事件流预填历史事件；暂停/恢复/重新加载/清空符合文档；筛选与计数更新；容器事件行可跳转详情。
 
 ### 设置、命令面板与浮层
+- [ ] 设置作为独立弹窗（不是页面）可从侧边栏“偏好 → 设置”、底部连接卡、引擎菜单、离线卡片与命令面板打开；标题栏含添加连接与关闭按钮，底栏含完成；Esc、点击背景与 X 均可关闭；添加连接/新建模板弹窗叠在其上，关闭后回到设置界面。
+- [ ] 外观与语言选项：主题（跟随系统 / 深色 / 浅色）立即生效、重启后保持，并更新所有界面元素（侧边栏、卡片、代码块、按钮、曲线、图标）且无残留仅深色颜色；语言（跟随系统 / 简体中文 / English）立即作用于页面、弹窗、Toast 与引擎消息，更新搜索框/终端占位符，重新运行已有巡检与更新扫描，翻译内置模板名称，并把 `theme`/`language` 写入 `config.json`。
 - [ ] 自动刷新选项会持久化并改变工作台底部节奏；手动模式停止定时刷新。
-- [ ] 模板的使用、删除及通过“保存为启动模板”创建均正常；工作台显示前四个。
-- [ ] 命令面板可用 Ctrl/⌘+K 与顶栏搜索打开；跳转与操作命令正常；空查询显示 8 条；↑/↓/Enter/Esc 可用。
-- [ ] 活动抽屉列出已完成的变更任务且可清空；Toast 会过期并可手动关闭。
-- [ ] 配置文件位于文档所述路径；破坏配置后会生成备份并以默认配置启动。
+- [ ] 模板的使用、删除及通过“保存为启动模板”创建均正常；工作台显示前四个；内置模板名称/描述随语言切换，自定义模板保持输入内容。
+- [ ] 命令面板可用 Ctrl/⌘+K 与顶栏搜索打开；跳转与操作命令正常（设置会打开弹窗）；空查询显示 8 条；↑/↓/Enter/Esc 可用。
+- [ ] 活动抽屉列出已完成的变更任务且可清空；Toast 会过期并可手动关闭；切换语言后已有活动记录保持记录时语言。
+- [ ] 配置文件位于文档所述路径；破坏配置后会生成备份并以默认配置启动；不含 `theme`/`language` 的旧配置以 System/System 启动。
 
 ## 6. 调试与日志
 
@@ -222,8 +237,9 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 ### 通用
 
 - 使用 `cargo fmt` 格式化；保持 `cargo check` 零警告。
-- 后端函数保持同步，用户可见错误返回 `Result<T, String>`，提示文本为简体中文。引擎 stderr 保留在错误字符串中，Toast 通过 `first_line`/`ellipsize` 取首行并截断。
-- 前端字符串为简体中文；代码标识符、注释与文档为英文；提交信息为英文（例如 `feat: …`、`docs: …`、`fix: …`）。
+- 后端函数保持同步，用户可见错误返回 `Result<T, String>`，提示文本通过 `t()`/`tf!()` 本地化（简体中文源键 + 英文表查找）。引擎 stderr 保留在错误字符串中，Toast 通过 `first_line`/`ellipsize` 取首行并截断。
+- 前端字符串同样本地化（除翻译表的 key 与 `Preset::defaults()` 中的内置规范数据外，不保留裸中文字面量）；代码标识符、注释与文档为英文；提交信息为英文（例如 `feat: …`、`docs: …`、`fix: …`）。
+- 主题：只通过 `theme::*` 语义函数读取颜色；不要在 `theme.rs` 之外硬编码 `rgb(...)`，也不要把主题颜色存入状态。
 - 没有明确需要时避免新增依赖；GPUI 与 rustls 已使依赖图较大。
 
 ### GPUI 交互规则
@@ -254,7 +270,7 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 
 ### 文档规则
 
-- 界面语言：v0.1.x 界面保持简体中文；文档维护中英双语。
+- 界面语言：应用支持简体中文、English 与跟随系统；两种语言需同步更新（新文案用 `t()`/`tf!()` 包装并加入 `i18n_en.rs`）。文档维护中英双语。
 - 任何用户可见或架构层面的变更，都必须在同一次提交中同步更新 `docs/en/*` 与 `docs/zh-CN/*`。根 README 只做摘要并链接到详细文档。
 - 保持跨文档锚点与相对链接可用。文档入口（`docs/README.md`、`docs/en/README.md`、`docs/zh-CN/README.md`）需要链接到所有指南。
 
@@ -269,6 +285,9 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 
 ### 运行时问题
 
+- **切换语言或主题后界面看起来没更新：** 所有颜色都必须在渲染时从 `theme::*` 读取；存入状态的预生成字符串只有重新执行生成流程（刷新快照、巡检、更新扫描）才会更新。已有活动/Toast 按设计保留原语言。
+- **英文模式下仍显示中文：** 源字面量未用 `t()`/`tf!()` 包装，或 `src/i18n_en.rs` 缺少该条目（查找失败会回退中文）。补充翻译表并重新构建。
+- **跟随系统选到了错误主题/语言：** 主题读取 `window.appearance()`（Linux 通过 XDG 桌面门户 / X11；macOS 为 NSAppearance）；语言在启动和选择跟随系统时通过 `sys_locale::get_locale()` 读取。可显式选择深色/浅色或简体中文/English，或检查系统 locale。
 - **Linux 上无法打开窗口：** 确认进程环境中设置了 `WAYLAND_DISPLAY` 或 `DISPLAY`，并具备可用 GPU 驱动。使用 `RUST_LOG=info` 查看 GPUI 的合成器/GPU 日志。仅 X11 的会话需确保 `Cargo.toml` 启用了 `x11` feature（当前通过 `gpui_platform` 默认启用）；Wayland 同理。
 - **中文显示为方块或风格不一致：** 安装 CJK 系统字体；内置字体只覆盖拉丁文字。
 - **新增/修改后图标不可见：** 检查名称拼写、SVG 是否位于 `assets/icons`，以及 `Svg` 上是否设置了 `.text_color(...)`；重新构建使 `build.rs` 收录。
@@ -298,6 +317,7 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 | 快捷键 | 使用 `ctrl-*` 绑定（同时注册 `cmd-*` 变体） | `cmd-*` 绑定生效（Ctrl 变体是否同时生效取决于 keymap） | `ctrl-*` 绑定 |
 | 引擎二进制 | 期望 `docker` / `podman` 位于 PATH | 可能在 `/usr/local/bin`、`/opt/homebrew/bin` 或 Docker Desktop 路径；需显式设置自定义二进制 | 可能是 `docker.exe`/`podman.exe` 或完整路径；已隐藏控制台窗口 |
 | 配置位置 | `~/.config/whaler/config.json`（通过 `dirs`） | `~/Library/Application Support/whaler/config.json` | `%APPDATA%\whaler\config.json` |
+| 系统主题/语言 | `window.appearance()`（Wayland 经 XDG portal，X11 回退）与 `sys-locale`（`LANG` 等） | `NSAppearance` + macOS locale（`sys-locale`）；跟随系统未实机验证 | GPUI 窗口外观 + Windows locale（`sys-locale`）；未实机验证 |
 | 字体 | 需要系统 CJK 回退字体 | 系统 CJK 回退字体（PingFang 等）；未验证 | 系统 CJK 回退字体（微软雅黑等）；未验证 |
 | 打包 | 无（纯二进制） | 无（没有 `.app` 包） | 无（除 GPUI 默认 manifest 外没有安装器） |
 
@@ -307,7 +327,7 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 - [ ] `cargo check` 零警告
 - [ ] `cargo test --lib` 通过
 - [ ] 在具备引擎的机器上可选运行真实测试：`docker_live_snapshot`、`podman_live_snapshot`、`podman_pod_create_and_remove`
-- [ ] 在目标平台完成手动验收清单
+- [ ] 在目标平台完成手动验收清单，包括设置弹窗、三种主题模式与两种界面语言
 - [ ] 中英文 README 与文档同步更新；界面变化时刷新截图
 - [ ] 更新版本引用（`Cargo.toml`；`APP_VERSION` 由 `CARGO_PKG_VERSION` 派生；文档）
 - [ ] 不残留测试容器、Pod、`~/.config/whaler` 测试配置或临时日志
@@ -320,5 +340,5 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 - **语言：** `README.md`（英文，默认）与 `README.zh-CN.md`（中文）保持同步，并且各自在顶部第一行链接到另一语言。详细指南位于 `docs/en/` 与 `docs/zh-CN/`，文件名一一对应（`user-guide.md`、`security-and-updates.md`、`architecture.md`、`development.md`、`roadmap.md`）。
 - **入口：** `docs/README.md` 是文档总入口；`docs/en/README.md` 与 `docs/zh-CN/README.md` 是各语言的目录页。
 - **截图：** 统一放在 `docs/screenshots/`，文档中以相对路径引用（`../screenshots/<name>.png`），根 README 使用 `docs/screenshots/<name>.png`。界面布局变化时请更新截图。
-- **英文文档中的界面标签：** 引用中文标签并附英文释义。
+- **英文文档中的界面标签：** 引用简体中文标签并附英文释义，两者分别对应应用在中文/英文界面下显示的标签。
 - **版本：** 文档描述仓库中当前发布的版本。进行破坏性变更时，请在同一个提交中同步更新代码、测试、文档与（如适用）路线图。

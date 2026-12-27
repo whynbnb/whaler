@@ -1,4 +1,6 @@
 use super::models::ContainerDetail;
+use crate::i18n::t;
+use crate::tf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Severity {
@@ -10,9 +12,9 @@ pub enum Severity {
 impl Severity {
     pub fn label(self) -> &'static str {
         match self {
-            Severity::High => "高危",
-            Severity::Medium => "中危",
-            Severity::Low => "低危",
+            Severity::High => t("高危"),
+            Severity::Medium => t("中危"),
+            Severity::Low => t("低危"),
         }
     }
 
@@ -71,11 +73,11 @@ impl AuditReport {
 
     pub fn grade_label(&self) -> &'static str {
         match self.score {
-            90..=100 => "防护优秀",
-            75..=89 => "总体良好",
-            55..=74 => "需要关注",
-            35..=54 => "风险较高",
-            _ => "高风险",
+            90..=100 => t("防护优秀"),
+            75..=89 => t("总体良好"),
+            55..=74 => t("需要关注"),
+            35..=54 => t("风险较高"),
+            _ => t("高风险"),
         }
     }
 }
@@ -163,10 +165,10 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
         if d.host.privileged {
             push(
                 Severity::High,
-                "权限",
-                "特权模式运行".into(),
-                "容器以 --privileged 启动，几乎拥有宿主机的全部设备与内核能力。".into(),
-                "移除 --privileged，仅按需添加必要的 --cap-add 与设备映射。",
+                t("权限"),
+                t("特权模式运行").into(),
+                t("容器以 --privileged 启动，几乎拥有宿主机的全部设备与内核能力。").into(),
+                t("移除 --privileged，仅按需添加必要的 --cap-add 与设备映射。"),
                 25,
             );
         }
@@ -175,30 +177,30 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
         if nm == "host" {
             push(
                 Severity::High,
-                "隔离",
-                "共享宿主机网络命名空间".into(),
-                "network_mode=host，容器可直接访问宿主机所有网络接口与本地服务。".into(),
-                "改用桥接网络，并通过 -p 127.0.0.1:端口:容器端口 精确发布端口。",
+                t("隔离"),
+                t("共享宿主机网络命名空间").into(),
+                t("network_mode=host，容器可直接访问宿主机所有网络接口与本地服务。").into(),
+                t("改用桥接网络，并通过 -p 127.0.0.1:端口:容器端口 精确发布端口。"),
                 15,
             );
         }
         if d.host.pid_mode.eq_ignore_ascii_case("host") {
             push(
                 Severity::High,
-                "隔离",
-                "共享宿主机 PID 命名空间".into(),
-                "pid_mode=host，容器内可以查看甚至影响宿主机进程。".into(),
-                "移除 --pid=host，除非用于明确的排障场景。",
+                t("隔离"),
+                t("共享宿主机 PID 命名空间").into(),
+                t("pid_mode=host，容器内可以查看甚至影响宿主机进程。").into(),
+                t("移除 --pid=host，除非用于明确的排障场景。"),
                 15,
             );
         }
         if d.host.ipc_mode.eq_ignore_ascii_case("host") {
             push(
                 Severity::Medium,
-                "隔离",
-                "共享宿主机 IPC 命名空间".into(),
-                "ipc_mode=host，容器可访问宿主机的共享内存。".into(),
-                "移除 --ipc=host，使用独立的 IPC 命名空间。",
+                t("隔离"),
+                t("共享宿主机 IPC 命名空间").into(),
+                t("ipc_mode=host，容器可访问宿主机的共享内存。").into(),
+                t("移除 --ipc=host，使用独立的 IPC 命名空间。"),
                 8,
             );
         }
@@ -221,10 +223,14 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
                     socket_reported = true;
                     push(
                         Severity::High,
-                        "挂载",
-                        "挂载了容器运行时套接字".into(),
-                        format!("{src} → {dest}。容器内进程可借此完全控制宿主机上的容器运行时。"),
-                        "不要将运行时套接字挂载进普通业务容器；如确有需要，使用只读的受限代理。",
+                        t("挂载"),
+                        t("挂载了容器运行时套接字").into(),
+                        tf!(
+                            "{} → {}。容器内进程可借此完全控制宿主机上的容器运行时。",
+                            src,
+                            dest
+                        ),
+                        t("不要将运行时套接字挂载进普通业务容器；如确有需要，使用只读的受限代理。"),
                         20,
                     );
                 }
@@ -240,20 +246,21 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
         for p in &sensitive_paths {
             push(
                 Severity::Medium,
-                "挂载",
-                format!("挂载了敏感路径 {p}"),
-                format!(
-                    "宿主机敏感路径 {p} 以{}模式挂载进容器。",
+                t("挂载"),
+                tf!("挂载了敏感路径 {}", p),
+                tf!(
+                    "宿主机敏感路径 {} 以{}模式挂载进容器。",
+                    p,
                     if d.mounts
                         .iter()
                         .any(|m| (m.source == *p || m.destination == *p) && !m.rw)
                     {
-                        "只读"
+                        t("只读")
                     } else {
-                        "可写"
+                        t("可写")
                     }
                 ),
-                "只挂载业务所需的最小目录，优先使用命名数据卷，并尽量以 :ro 只读挂载。",
+                t("只挂载业务所需的最小目录，优先使用命名数据卷，并尽量以 :ro 只读挂载。"),
                 8,
             );
         }
@@ -291,10 +298,10 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
                 } else {
                     Severity::Medium
                 },
-                "权限",
-                "添加了高危 Linux Capabilities".into(),
+                t("权限"),
+                t("添加了高危 Linux Capabilities").into(),
                 format!("CapAdd = {}", dangerous.join(", ")),
-                "遵循最小权限原则，仅保留容器实际需要的 capability，并考虑使用 --cap-drop=ALL。",
+                t("遵循最小权限原则，仅保留容器实际需要的 capability，并考虑使用 --cap-drop=ALL。"),
                 penalty.min(20),
             );
         }
@@ -303,10 +310,11 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
         if is_root_user(&d.user) {
             push(
                 Severity::Medium,
-                "权限",
-                "以 root 用户运行".into(),
-                "容器进程默认以 root（UID 0）身份运行，逃逸后可直接获得宿主机 root 权限。".into(),
-                "在镜像或运行参数中通过 --user 指定非特权 UID/GID，例如 --user 1000:1000。",
+                t("权限"),
+                t("以 root 用户运行").into(),
+                t("容器进程默认以 root（UID 0）身份运行，逃逸后可直接获得宿主机 root 权限。")
+                    .into(),
+                t("在镜像或运行参数中通过 --user 指定非特权 UID/GID，例如 --user 1000:1000。"),
                 6,
             );
         }
@@ -321,13 +329,13 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
         if !secret_keys.is_empty() {
             push(
                 Severity::Medium,
-                "凭据",
-                "环境变量中可能包含明文凭据".into(),
-                format!(
+                t("凭据"),
+                t("环境变量中可能包含明文凭据").into(),
+                tf!(
                     "检测到敏感变量：{}。任何能执行 inspect 的用户都可以读到这些值。",
                     secret_keys.join(", ")
                 ),
-                "使用 Docker/Podman secrets 或外部密钥管理服务注入凭据，避免明文写入环境变量。",
+                t("使用 Docker/Podman secrets 或外部密钥管理服务注入凭据，避免明文写入环境变量。"),
                 10,
             );
         }
@@ -336,10 +344,10 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
         if d.host.memory == 0 && d.host.nano_cpus == 0 {
             push(
                 Severity::Low,
-                "稳定性",
-                "未设置 CPU / 内存限制".into(),
-                "容器可无限制占用宿主机资源，异常时可能拖垮同机其他服务。".into(),
-                "为容器设置 --memory 与 --cpus，并视情况配置 --pids-limit。",
+                t("稳定性"),
+                t("未设置 CPU / 内存限制").into(),
+                t("容器可无限制占用宿主机资源，异常时可能拖垮同机其他服务。").into(),
+                t("为容器设置 --memory 与 --cpus，并视情况配置 --pids-limit。"),
                 4,
             );
         }
@@ -348,13 +356,13 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
         if is_unpinned_tag(&d.image) {
             push(
                 Severity::Low,
-                "供应链",
-                "使用 latest 或未固定标签".into(),
-                format!(
+                t("供应链"),
+                t("使用 latest 或未固定标签").into(),
+                tf!(
                     "镜像 `{}` 未固定到具体版本或摘要，重建时可能引入不兼容变更。",
                     d.image
                 ),
-                "固定到明确的版本标签（如 nginx:1.27-alpine），生产环境建议使用 @sha256 摘要。",
+                t("固定到明确的版本标签（如 nginx:1.27-alpine），生产环境建议使用 @sha256 摘要。"),
                 4,
             );
         }
@@ -372,13 +380,13 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
         if !open_ports.is_empty() {
             push(
                 Severity::Low,
-                "网络",
-                "端口监听所有网卡".into(),
-                format!(
+                t("网络"),
+                t("端口监听所有网卡").into(),
+                tf!(
                     "以下端口绑定在 0.0.0.0：{}，局域网内其他主机均可访问。",
                     open_ports.join(", ")
                 ),
-                "本地开发服务建议绑定 127.0.0.1，例如 -p 127.0.0.1:8080:80。",
+                t("本地开发服务建议绑定 127.0.0.1，例如 -p 127.0.0.1:8080:80。"),
                 3,
             );
         }
@@ -387,10 +395,10 @@ pub fn audit_containers(details: &[ContainerDetail]) -> AuditReport {
         if !d.host.readonly_rootfs {
             push(
                 Severity::Low,
-                "加固",
-                "根文件系统可写".into(),
-                "容器根文件系统保持可写，攻击者落地恶意文件更容易。".into(),
-                "对无状态服务启用 --read-only，并为必要目录挂载 tmpfs 或数据卷。",
+                t("加固"),
+                t("根文件系统可写").into(),
+                t("容器根文件系统保持可写，攻击者落地恶意文件更容易。").into(),
+                t("对无状态服务启用 --read-only，并为必要目录挂载 tmpfs 或数据卷。"),
                 2,
             );
         }

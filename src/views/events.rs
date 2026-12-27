@@ -1,6 +1,8 @@
 use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::short_id;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::views::dashboard::{event_action_color, short_action};
 use crate::widgets::*;
@@ -62,7 +64,7 @@ fn ev_chip(
     } else {
         b = b
             .text_color(theme::muted())
-            .border_color(gpui::rgb(0x000000).opacity(0.0))
+            .border_color(gpui::transparent_black())
             .hover(|s| s.bg(theme::surface()).text_color(theme::text()));
     }
     b.child(label).child(
@@ -137,11 +139,11 @@ impl Whaler {
                                                     .text_size(px(14.5))
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(theme::text())
-                                                    .child("引擎事件流"),
+                                                    .child(t("引擎事件流")),
                                             )
                                             .child(pill_icon(
                                                 if following { "wifi" } else { "circle-stop" },
-                                                if following { "监听中" } else { "已暂停" },
+                                                if following { t("监听中") } else { t("已暂停") },
                                                 if following { theme::green() } else { theme::faint() },
                                                 if following { theme::green_soft() } else { theme::surface2() },
                                             ))
@@ -156,9 +158,9 @@ impl Whaler {
                                             .text_size(px(11.5))
                                             .text_color(theme::muted())
                                             .child(if following {
-                                                "正在监听引擎事件，新事件实时追加到时间线；容器数据面板会按刷新间隔同步"
+                                                t("正在监听引擎事件，新事件实时追加到时间线；容器数据面板会按刷新间隔同步")
                                             } else {
-                                                "事件流已暂停，历史事件仍可查看；点击「恢复实时」重新连接并加载最近 2 小时事件"
+                                                t("事件流已暂停，历史事件仍可查看；点击「恢复实时」重新连接并加载最近 2 小时事件")
                                             }),
                                     ),
                             ),
@@ -170,19 +172,19 @@ impl Whaler {
                             .gap(px(7.))
                             .child(
                                 if following {
-                                    btn_secondary_sm("events-toggle", Some("square"), "暂停实时")
+                                    btn_secondary_sm("events-toggle", Some("square"), t("暂停实时"))
                                 } else {
-                                    btn_primary_sm("events-toggle", Some("play"), "恢复实时")
+                                    btn_primary_sm("events-toggle", Some("play"), t("恢复实时"))
                                 }
                                 .on_click(cx.listener(|this, _, _, cx| this.toggle_events_follow(cx))),
                             )
                             .child(
-                                btn_secondary_sm("events-reload", Some("rotate-cw"), "重新加载").on_click(
+                                btn_secondary_sm("events-reload", Some("rotate-cw"), t("重新加载")).on_click(
                                     cx.listener(|this, _, _, cx| this.start_events(true, cx)),
                                 ),
                             )
                             .child(
-                                btn_ghost_sm("events-clear", Some("trash-2"), "清空列表").on_click(
+                                btn_ghost_sm("events-clear", Some("trash-2"), t("清空列表")).on_click(
                                     cx.listener(|this, _, _, cx| {
                                         this.events.clear();
                                         cx.notify();
@@ -198,42 +200,42 @@ impl Whaler {
                     .gap(px(4.))
                     .flex_wrap()
                     .child(
-                        ev_chip("ev-filter-all", "全部", self.events.len(), self.events_filter == EventsFilter::All, theme::text())
+                        ev_chip("ev-filter-all", t("全部"), self.events.len(), self.events_filter == EventsFilter::All, theme::text())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.events_filter = EventsFilter::All;
                                 cx.notify();
                             })),
                     )
                     .child(
-                        ev_chip("ev-filter-container", "容器", self.events_counts(EventsFilter::Container), self.events_filter == EventsFilter::Container, theme::green())
+                        ev_chip("ev-filter-container", t("容器"), self.events_counts(EventsFilter::Container), self.events_filter == EventsFilter::Container, theme::green())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.events_filter = EventsFilter::Container;
                                 cx.notify();
                             })),
                     )
                     .child(
-                        ev_chip("ev-filter-image", "镜像", self.events_counts(EventsFilter::Image), self.events_filter == EventsFilter::Image, theme::blue())
+                        ev_chip("ev-filter-image", t("镜像"), self.events_counts(EventsFilter::Image), self.events_filter == EventsFilter::Image, theme::blue())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.events_filter = EventsFilter::Image;
                                 cx.notify();
                             })),
                     )
                     .child(
-                        ev_chip("ev-filter-network", "网络", self.events_counts(EventsFilter::Network), self.events_filter == EventsFilter::Network, theme::amber())
+                        ev_chip("ev-filter-network", t("网络"), self.events_counts(EventsFilter::Network), self.events_filter == EventsFilter::Network, theme::amber())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.events_filter = EventsFilter::Network;
                                 cx.notify();
                             })),
                     )
                     .child(
-                        ev_chip("ev-filter-volume", "数据卷", self.events_counts(EventsFilter::Volume), self.events_filter == EventsFilter::Volume, theme::purple())
+                        ev_chip("ev-filter-volume", t("数据卷"), self.events_counts(EventsFilter::Volume), self.events_filter == EventsFilter::Volume, theme::purple())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.events_filter = EventsFilter::Volume;
                                 cx.notify();
                             })),
                     )
                     .child(
-                        ev_chip("ev-filter-other", "其他", self.events_counts(EventsFilter::Other), self.events_filter == EventsFilter::Other, theme::muted())
+                        ev_chip("ev-filter-other", t("其他"), self.events_counts(EventsFilter::Other), self.events_filter == EventsFilter::Other, theme::muted())
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.events_filter = EventsFilter::Other;
                                 cx.notify();
@@ -245,18 +247,18 @@ impl Whaler {
         let mut list = card().flex().flex_col().w_full().overflow_hidden();
         if filtered.is_empty() {
             let empty_title = if self.events.is_empty() && following {
-                "正在等待事件…"
+                t("正在等待事件…")
             } else if self.events.is_empty() {
-                "事件流已暂停"
+                t("事件流已暂停")
             } else {
-                "当前筛选下没有事件"
+                t("当前筛选下没有事件")
             };
             let empty_desc = if self.events.is_empty() && following {
-                "启动、停止一个容器，或拉取、删除一个镜像，事件会实时出现在这里"
+                t("启动、停止一个容器，或拉取、删除一个镜像，事件会实时出现在这里")
             } else if self.events.is_empty() {
-                "恢复实时事件流后，会重新加载最近 2 小时的历史事件并持续监听"
+                t("恢复实时事件流后，会重新加载最近 2 小时的历史事件并持续监听")
             } else {
-                "切换到「全部」查看其他类型的事件"
+                t("切换到「全部」查看其他类型的事件")
             };
             let mut box_el = empty_state("activity", theme::faint(), empty_title, empty_desc);
             if self.events.is_empty() && !following {
@@ -267,7 +269,7 @@ impl Whaler {
                     .pb(px(12.))
                     .child(box_el)
                     .child(
-                        btn_primary("events-empty-resume", Some("play"), "恢复实时")
+                        btn_primary("events-empty-resume", Some("play"), t("恢复实时"))
                             .on_click(cx.listener(|this, _, _, cx| this.toggle_events_follow(cx))),
                     );
             }
@@ -430,12 +432,12 @@ impl Whaler {
                     .py(px(11.))
                     .text_size(px(11.))
                     .text_color(theme::faint())
-                    .child(format!(
+                    .child(tf!(
                         "显示 {} 条 · 内存中保留 {} 条（最多 500 条）",
                         filtered.len(),
                         self.events.len()
                     ))
-                    .child("点击容器事件可跳转到对应容器详情"),
+                    .child(t("点击容器事件可跳转到对应容器详情")),
             );
         }
 

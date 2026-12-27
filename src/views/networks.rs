@@ -1,6 +1,8 @@
 use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::{Network, short_id};
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
@@ -47,10 +49,10 @@ impl Whaler {
                     .gap(px(8.))
                     .text_size(px(12.5))
                     .text_color(theme::muted())
-                    .child(format!("共 {} 个网络", all.len()))
+                    .child(tf!("共 {} 个网络", all.len()))
                     .when(!q.is_empty(), |d| {
                         d.child(pill(
-                            format!("筛选出 {} 个", filtered.len()),
+                            tf!("筛选出 {} 个", filtered.len()),
                             theme::accent(),
                             theme::accent_soft(),
                         ))
@@ -67,11 +69,11 @@ impl Whaler {
                 .child(empty_state(
                     "network",
                     theme::amber(),
-                    "还没有网络",
-                    "创建自定义网络可以让容器通过名称互相发现，并与默认桥接网络隔离",
+                    t("还没有网络"),
+                    t("创建自定义网络可以让容器通过名称互相发现，并与默认桥接网络隔离"),
                 ))
                 .child(
-                    btn_primary("empty-new-network", Some("plus"), "新建网络")
+                    btn_primary("empty-new-network", Some("plus"), t("新建网络"))
                         .on_click(cx.listener(|this, _, _, cx| this.open_create_network_modal(cx))),
                 )
                 .into_any_element()
@@ -80,8 +82,8 @@ impl Whaler {
                 .child(empty_state(
                     "search",
                     theme::faint(),
-                    "没有匹配的网络",
-                    "尝试更换搜索关键字或清空筛选条件",
+                    t("没有匹配的网络"),
+                    t("尝试更换搜索关键字或清空筛选条件"),
                 ))
                 .into_any_element()
         } else {
@@ -123,7 +125,7 @@ impl Whaler {
                 if n.internal {
                     meta = meta.child(pill_icon(
                         "lock",
-                        "内部网络",
+                        t("内部网络"),
                         theme::purple(),
                         theme::purple_soft(),
                     ));
@@ -132,7 +134,7 @@ impl Whaler {
                     meta = meta.child(pill("IPv6", theme::blue(), theme::blue_soft()));
                 }
                 if default_net {
-                    meta = meta.child(pill("内置", theme::faint(), theme::surface2()));
+                    meta = meta.child(pill(t("内置"), theme::faint(), theme::surface2()));
                 }
 
                 let mut conn = div().flex().items_center().gap(px(5.)).flex_wrap();
@@ -141,7 +143,7 @@ impl Whaler {
                         div()
                             .text_size(px(11.))
                             .text_color(theme::faint())
-                            .child("当前没有容器连接到此网络"),
+                            .child(t("当前没有容器连接到此网络")),
                     );
                 } else {
                     for c in n.containers.iter().take(4) {
@@ -205,11 +207,7 @@ impl Whaler {
                                                 .font_family(theme::FONT_MONO)
                                                 .text_size(px(10.5))
                                                 .text_color(theme::faint())
-                                                .child(format!(
-                                                    "{} · 创建于 {}",
-                                                    short_id(&n.id),
-                                                    if n.created.is_empty() { "—" } else { &n.created }
-                                                )),
+                                                .child(tf!("{} · 创建于 {}", short_id(&n.id), if n.created.is_empty() { "—" } else { &n.created })),
                                         ),
                                 )
                                 .child(meta),
@@ -234,7 +232,7 @@ impl Whaler {
                                             div()
                                                 .text_size(px(9.5))
                                                 .text_color(theme::faint())
-                                                .child("子网 SUBNET"),
+                                                .child(t("子网 SUBNET")),
                                         )
                                         .child(
                                             div()
@@ -259,7 +257,7 @@ impl Whaler {
                                             div()
                                                 .text_size(px(9.5))
                                                 .text_color(theme::faint())
-                                                .child("网关 GATEWAY"),
+                                                .child(t("网关 GATEWAY")),
                                         )
                                         .child(
                                             div()
@@ -281,7 +279,7 @@ impl Whaler {
                                         .text_size(px(10.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme::faint())
-                                        .child("已连接容器"),
+                                        .child(t("已连接容器")),
                                 )
                                 .child(conn),
                         )
@@ -295,7 +293,7 @@ impl Whaler {
                                     div()
                                         .text_size(px(10.5))
                                         .text_color(theme::faint())
-                                        .child(if default_net { "引擎内置网络，建议保留" } else { "点击卡片查看完整 Inspect 信息" }),
+                                        .child(if default_net { t("引擎内置网络，建议保留") } else { t("点击卡片查看完整 Inspect 信息") }),
                                 )
                                 .child(
                                     div()
@@ -306,7 +304,7 @@ impl Whaler {
                                             icon_btn(format!("net-copy-{i}"), "copy", theme::faint(), theme::text())
                                                 .on_click(cx.listener(move |this, _, _, cx| {
                                                     cx.stop_propagation();
-                                                    this.copy_text(copy_subnet.clone(), "网络子网", cx);
+                                                    this.copy_text(copy_subnet.clone(), t("网络子网"), cx);
                                                 })),
                                         )
                                         .when(!default_net, |d| {
@@ -317,9 +315,9 @@ impl Whaler {
                                                         let name = del_name.clone();
                                                         this.open_confirm(
                                                             ConfirmModal {
-                                                                title: "删除网络".into(),
-                                                                message: format!("确定要删除网络「{name}」吗？请确保没有容器仍连接到该网络，否则删除会失败。"),
-                                                                confirm_label: "删除网络".into(),
+                                                                title: t("删除网络").into(),
+                                                                message: tf!("确定要删除网络「{}」吗？请确保没有容器仍连接到该网络，否则删除会失败。", name),
+                                                                confirm_label: t("删除网络").into(),
                                                                 danger: true,
                                                                 action: ConfirmAction::RemoveNetwork { name },
                                                             },
@@ -342,7 +340,7 @@ impl Whaler {
                     div()
                         .text_size(px(11.))
                         .text_color(theme::faint())
-                        .child("提示：bridge / host / none（以及 Podman 的 podman 网络）由引擎内置管理，通常不需要删除。"),
+                        .child(t("提示：bridge / host / none（以及 Podman 的 podman 网络）由引擎内置管理，通常不需要删除。")),
                 )
                 .into_any_element()
         };

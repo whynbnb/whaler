@@ -1,6 +1,8 @@
 use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::{Container, format_bytes};
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
@@ -111,10 +113,10 @@ impl Whaler {
                     .gap(px(8.))
                     .text_size(px(12.5))
                     .text_color(theme::muted())
-                    .child(format!("自动识别到 {} 个 Compose 项目", all_stacks.len()))
+                    .child(tf!("自动识别到 {} 个 Compose 项目", all_stacks.len()))
                     .when(!q.is_empty(), |d| {
                         d.child(pill(
-                            format!("筛选出 {} 个", stacks.len()),
+                            tf!("筛选出 {} 个", stacks.len()),
                             theme::accent(),
                             theme::accent_soft(),
                         ))
@@ -131,8 +133,8 @@ impl Whaler {
                 .child(empty_state(
                     "boxes",
                     theme::purple(),
-                    "还没有发现 Compose 应用栈",
-                    "使用 docker compose / podman compose 创建的容器会自动按项目分组显示在这里；也可以为任意容器添加 compose 项目标签",
+                    t("还没有发现 Compose 应用栈"),
+                    t("使用 docker compose / podman compose 创建的容器会自动按项目分组显示在这里；也可以为任意容器添加 compose 项目标签"),
                 ))
                 .child(
                     div()
@@ -142,7 +144,7 @@ impl Whaler {
                         .w(px(560.))
                         .max_w(relative(1.0))
                         .mb(px(28.))
-                        .child(section_label("手动为容器添加项目标签"))
+                        .child(section_label(t("手动为容器添加项目标签")))
                         .child(code_block(
                             "docker run -d --label com.docker.compose.project=myapp \\\n  --label com.docker.compose.service=web nginx:alpine",
                             11.0,
@@ -154,8 +156,8 @@ impl Whaler {
                 .child(empty_state(
                     "search",
                     theme::faint(),
-                    "没有匹配的应用栈",
-                    "尝试更换搜索关键字，或清空筛选条件",
+                    t("没有匹配的应用栈"),
+                    t("尝试更换搜索关键字，或清空筛选条件"),
                 ))
                 .into_any_element()
         } else {
@@ -165,11 +167,11 @@ impl Whaler {
                 let running = stack.containers.iter().filter(|c| c.is_running()).count();
                 let all_running = total > 0 && running == total;
                 let (state, state_text, color) = if all_running {
-                    ("running", "全部运行中", theme::green())
+                    ("running", t("全部运行中"), theme::green())
                 } else if running > 0 {
-                    ("paused", "部分运行", theme::amber())
+                    ("paused", t("部分运行"), theme::amber())
                 } else {
-                    ("exited", "已停止", theme::faint())
+                    ("exited", t("已停止"), theme::faint())
                 };
                 let frac = if total > 0 {
                     running as f32 / total as f32
@@ -195,7 +197,7 @@ impl Whaler {
                 let mut buttons = div().flex().items_center().gap(px(7.)).flex_none();
                 if !ids_start.is_empty() {
                     buttons = buttons.child(
-                        btn_soft_sm(format!("stack-start-{si}"), Some("play"), "启动全部")
+                        btn_soft_sm(format!("stack-start-{si}"), Some("play"), t("启动全部"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.do_bulk_action(ids_start.clone(), "start", false, cx);
                             })),
@@ -203,17 +205,21 @@ impl Whaler {
                 }
                 if !ids_stop.is_empty() {
                     buttons = buttons.child(
-                        btn_secondary_sm(format!("stack-stop-{si}"), Some("square"), "停止全部")
+                        btn_secondary_sm(format!("stack-stop-{si}"), Some("square"), t("停止全部"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.do_bulk_action(ids_stop.clone(), "stop", false, cx);
                             })),
                     );
                 }
                 buttons = buttons.child(
-                    btn_secondary_sm(format!("stack-restart-{si}"), Some("rotate-cw"), "重启全部")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.do_bulk_action(ids_restart.clone(), "restart", false, cx);
-                        })),
+                    btn_secondary_sm(
+                        format!("stack-restart-{si}"),
+                        Some("rotate-cw"),
+                        t("重启全部"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.do_bulk_action(ids_restart.clone(), "restart", false, cx);
+                    })),
                 );
 
                 let header_left = div()
@@ -254,7 +260,7 @@ impl Whaler {
                                     )
                                     .child(state_pill(state, state_text))
                                     .child(pill(
-                                        format!("{running}/{total} 运行中"),
+                                        tf!("{}/{} 运行中", running, total),
                                         color,
                                         color.opacity(0.12),
                                     )),
@@ -287,7 +293,7 @@ impl Whaler {
                                             )
                                     })
                                     .when(stack.working_dir.is_empty() && stack.config_files.is_empty(), |d| {
-                                        d.child("通过 Compose 标签识别 · 工作目录与配置文件未在标签中提供")
+                                        d.child(t("通过 Compose 标签识别 · 工作目录与配置文件未在标签中提供"))
                                     }),
                             ),
                     );

@@ -5,7 +5,9 @@ use crate::backend::engine::{self, PruneKind};
 use crate::backend::models::*;
 use crate::backend::registry::{self, UpdateStatus};
 use crate::backend::stream::LineStream;
+use crate::i18n::{self, t};
 use crate::input::{InputEvent, TextInput};
+use crate::tf;
 use gpui::prelude::*;
 use gpui::{Context, Entity, Focusable, ScrollHandle};
 use std::collections::{HashMap, HashSet};
@@ -103,8 +105,8 @@ impl Whaler {
         let Some(profile) = self.profile() else {
             self.toast(
                 ToastKind::Error,
-                "未选择引擎",
-                "请先在设置中添加一个 Docker 或 Podman 连接",
+                t("未选择引擎"),
+                t("请先在设置中添加一个 Docker 或 Podman 连接"),
                 cx,
             );
             return;
@@ -129,8 +131,8 @@ impl Whaler {
         let Some(profile) = self.profile() else {
             self.toast(
                 ToastKind::Error,
-                "未选择引擎",
-                "请先在设置中添加一个 Docker 或 Podman 连接",
+                t("未选择引擎"),
+                t("请先在设置中添加一个 Docker 或 Podman 连接"),
                 cx,
             );
             return;
@@ -424,7 +426,12 @@ impl Whaler {
 
     pub(crate) fn remove_profile(&mut self, id: String, cx: &mut Context<Self>) {
         if self.config.profiles.len() <= 1 {
-            self.toast(ToastKind::Error, "无法删除", "至少需要保留一个引擎连接", cx);
+            self.toast(
+                ToastKind::Error,
+                t("无法删除"),
+                t("至少需要保留一个引擎连接"),
+                cx,
+            );
             return;
         }
         let was_active = self.config.active_profile == id;
@@ -445,7 +452,7 @@ impl Whaler {
             let _ = cfg::save_config(&self.config);
             cx.notify();
         }
-        self.toast(ToastKind::Info, "已删除连接", name, cx);
+        self.toast(ToastKind::Info, t("已删除连接"), name, cx);
     }
 
     pub(crate) fn set_refresh_secs(&mut self, secs: u64, cx: &mut Context<Self>) {
@@ -476,6 +483,7 @@ impl Whaler {
         }
         self.page = page;
         self.engine_menu_open = false;
+        self.settings_open = false;
         self.drawer = None;
         self.query.clear();
         self.search_input
@@ -489,6 +497,8 @@ impl Whaler {
     pub(crate) fn close_overlay(&mut self, cx: &mut Context<Self>) {
         if !self.modal.is_none() {
             self.close_modal(cx);
+        } else if self.settings_open {
+            self.close_settings(cx);
         } else if self.drawer.is_some() {
             self.close_drawer(cx);
         } else if self.engine_menu_open {
@@ -508,6 +518,71 @@ impl Whaler {
 
     pub(crate) fn close_drawer(&mut self, cx: &mut Context<Self>) {
         self.drawer = None;
+        cx.notify();
+    }
+
+    pub(crate) fn open_settings(&mut self, cx: &mut Context<Self>) {
+        self.engine_menu_open = false;
+        self.drawer = None;
+        self.settings_open = true;
+        cx.notify();
+    }
+
+    pub(crate) fn close_settings(&mut self, cx: &mut Context<Self>) {
+        self.settings_open = false;
+        cx.notify();
+    }
+
+    pub(crate) fn set_theme_mode(
+        &mut self,
+        mode: crate::theme::ThemeMode,
+        window: &mut gpui::Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.config.theme = mode;
+        let _ = cfg::save_config(&self.config);
+        self.apply_theme(window, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn set_language_mode(&mut self, mode: i18n::LanguageMode, cx: &mut Context<Self>) {
+        let previous = i18n::language();
+        let resolved = i18n::resolve_language(mode, i18n::system_language());
+        if self.config.language == mode && resolved == previous {
+            return;
+        }
+        let changed = resolved != previous;
+        self.config.language = mode;
+        let _ = cfg::save_config(&self.config);
+        i18n::set_language(mode);
+        if !changed {
+            // Same resolved language (for example System -> Zh on a Chinese system):
+            // persist the preference without regenerating data.
+            cx.notify();
+            return;
+        }
+        let placeholder = t("按名称、镜像、端口或 ID 筛选…");
+        self.search_input
+            .update(cx, |input, cx| input.set_placeholder(placeholder, cx));
+        if let Some(focus) = &self.focus {
+            focus.terminal_input.update(cx, |input, cx| {
+                input.set_placeholder(t("输入命令后回车执行，例如 uname -a"), cx)
+            });
+        }
+        // Generated strings (snapshot error labels, audit findings, update details) are
+        // produced eagerly in the active language, so regenerate them on language switch.
+        if self.initial_loaded {
+            self.refresh_all(cx);
+        }
+        if self.audit.is_some() && self.snapshot.info.connected && !self.audit_loading {
+            self.run_audit(cx);
+        }
+        if self.updates_last_scan.is_some()
+            && self.snapshot.info.connected
+            && !self.updates_scanning
+        {
+            self.scan_updates(cx);
+        }
         cx.notify();
     }
 
@@ -580,7 +655,7 @@ impl Whaler {
         let spec = prefill.unwrap_or_default();
         self.begin_modal();
         let image = self.make_input(cx, "nginx:alpine", &spec.image, false);
-        let name = self.make_input(cx, "可选，例如 web", &spec.name, false);
+        let name = self.make_input(cx, t("可选，例如 web"), &spec.name, false);
         let ports = self.make_input(
             cx,
             "8080:80, 127.0.0.1:5432:5432",
@@ -601,15 +676,15 @@ impl Whaler {
         );
         let command = self.make_input(
             cx,
-            "留空使用镜像默认命令，例如 nginx -g 'daemon off;'",
+            t("留空使用镜像默认命令，例如 nginx -g 'daemon off;'"),
             &spec.command,
             true,
         );
-        let network = self.make_input(cx, "留空使用默认网络", &spec.network, false);
+        let network = self.make_input(cx, t("留空使用默认网络"), &spec.network, false);
         let workdir = self.make_input(cx, "/app", &spec.working_dir, false);
         let memory = self.make_input(cx, "512m", &spec.memory, false);
         let cpus = self.make_input(cx, "1.5", &spec.cpus, false);
-        let template_name = self.make_input(cx, "模板名称（可选）", "", false);
+        let template_name = self.make_input(cx, t("模板名称（可选）"), "", false);
         let restart = if spec.restart.trim().is_empty() {
             "unless-stopped".to_string()
         } else {
@@ -657,7 +732,7 @@ impl Whaler {
         self.begin_modal();
         let reference = self.make_input(
             cx,
-            "例如 nginx:alpine 或 ghcr.io/owner/app:1.2",
+            t("例如 nginx:alpine 或 ghcr.io/owner/app:1.2"),
             prefill.unwrap_or(""),
             true,
         );
@@ -671,9 +746,9 @@ impl Whaler {
 
     pub(crate) fn open_create_volume_modal(&mut self, cx: &mut Context<Self>) {
         self.begin_modal();
-        let name = self.make_input(cx, "例如 app-data", "", true);
+        let name = self.make_input(cx, t("例如 app-data"), "", true);
         let driver = self.make_input(cx, "local", "local", false);
-        let labels = self.make_input(cx, "env=dev, team=platform（可选）", "", true);
+        let labels = self.make_input(cx, t("env=dev, team=platform（可选）"), "", true);
         self.modal = Modal::CreateVolume(CreateVolumeModal {
             name: name.clone(),
             driver: driver.clone(),
@@ -686,9 +761,9 @@ impl Whaler {
 
     pub(crate) fn open_create_network_modal(&mut self, cx: &mut Context<Self>) {
         self.begin_modal();
-        let name = self.make_input(cx, "例如 web-net", "", true);
-        let subnet = self.make_input(cx, "172.30.0.0/16（可选）", "", true);
-        let gateway = self.make_input(cx, "172.30.0.1（可选）", "", true);
+        let name = self.make_input(cx, t("例如 web-net"), "", true);
+        let subnet = self.make_input(cx, t("172.30.0.0/16（可选）"), "", true);
+        let gateway = self.make_input(cx, t("172.30.0.1（可选）"), "", true);
         self.modal = Modal::CreateNetwork(CreateNetworkModal {
             name: name.clone(),
             subnet: subnet.clone(),
@@ -703,8 +778,8 @@ impl Whaler {
 
     pub(crate) fn open_create_pod_modal(&mut self, cx: &mut Context<Self>) {
         self.begin_modal();
-        let name = self.make_input(cx, "例如 media-pod", "", true);
-        let ports = self.make_input(cx, "8080:80, 8443:443（可选）", "", true);
+        let name = self.make_input(cx, t("例如 media-pod"), "", true);
+        let ports = self.make_input(cx, t("8080:80, 8443:443（可选）"), "", true);
         let share = self.make_input(cx, "net,uts,ipc,pid", "net,uts,ipc,pid", true);
         self.modal = Modal::CreatePod(CreatePodModal {
             name: name.clone(),
@@ -718,9 +793,9 @@ impl Whaler {
 
     pub(crate) fn open_add_profile_modal(&mut self, cx: &mut Context<Self>) {
         self.begin_modal();
-        let name = self.make_input(cx, "例如 生产 Docker", "", false);
-        let binary = self.make_input(cx, "docker 或 /usr/local/bin/podman", "", true);
-        let args = self.make_input(cx, "--context prod 或 --host ssh://user@host", "", true);
+        let name = self.make_input(cx, t("例如 生产 Docker"), "", false);
+        let binary = self.make_input(cx, t("docker 或 /usr/local/bin/podman"), "", true);
+        let args = self.make_input(cx, t("--context prod 或 --host ssh://user@host"), "", true);
         self.modal = Modal::AddProfile(AddProfileModal {
             name: name.clone(),
             binary: binary.clone(),
@@ -739,7 +814,7 @@ impl Whaler {
         cx: &mut Context<Self>,
     ) {
         self.begin_modal();
-        let name = self.make_input(cx, "新的容器名称", &current, false);
+        let name = self.make_input(cx, t("新的容器名称"), &current, false);
         self.modal = Modal::Rename(RenameModal {
             id,
             name: name.clone(),
@@ -756,7 +831,7 @@ impl Whaler {
         cx: &mut Context<Self>,
     ) {
         self.begin_modal();
-        let target = self.make_input(cx, "例如 myapp:v1.2", &current, true);
+        let target = self.make_input(cx, t("例如 myapp:v1.2"), &current, true);
         self.modal = Modal::TagImage(TagImageModal {
             source,
             target: target.clone(),
@@ -778,7 +853,7 @@ impl Whaler {
             return;
         }
         self.begin_modal();
-        let input = self.make_input(cx, "输入命令或页面名称…", "", false);
+        let input = self.make_input(cx, t("输入命令或页面名称…"), "", false);
         self.modal = Modal::Palette(PaletteModal {
             input: input.clone(),
             selected: 0,
@@ -798,8 +873,8 @@ impl Whaler {
                 if spec.image.trim().is_empty() {
                     self.toast(
                         ToastKind::Error,
-                        "请填写镜像名称",
-                        "例如 nginx:alpine 或 redis:7-alpine",
+                        t("请填写镜像名称"),
+                        t("例如 nginx:alpine 或 redis:7-alpine"),
                         cx,
                     );
                     self.focus_input(&m.image, cx);
@@ -818,12 +893,14 @@ impl Whaler {
                     } else {
                         tpl_name
                     };
-                    let description = format!("{} · 自定义模板", spec.image);
+                    let description = tf!("{} · 自定义模板", spec.image);
                     let preset = cfg::new_preset(&display_name, &description, spec.clone());
                     self.config.presets.push(preset);
                     match cfg::save_config(&self.config) {
-                        Ok(()) => self.toast(ToastKind::Info, "已保存启动模板", display_name, cx),
-                        Err(e) => self.toast(ToastKind::Error, "模板保存失败", e, cx),
+                        Ok(()) => {
+                            self.toast(ToastKind::Info, t("已保存启动模板"), display_name, cx)
+                        }
+                        Err(e) => self.toast(ToastKind::Error, t("模板保存失败"), e, cx),
                     }
                 }
                 self.start_run(spec, cx);
@@ -831,12 +908,17 @@ impl Whaler {
             Modal::Pull(m) => {
                 let reference = m.reference.read(cx).value().trim().to_string();
                 if reference.is_empty() {
-                    self.toast(ToastKind::Error, "请输入镜像名称", "例如 nginx:alpine", cx);
+                    self.toast(
+                        ToastKind::Error,
+                        t("请输入镜像名称"),
+                        t("例如 nginx:alpine"),
+                        cx,
+                    );
                     self.focus_input(&m.reference, cx);
                     return;
                 }
                 self.close_modal(cx);
-                let title = format!("拉取镜像 {reference}");
+                let title = tf!("拉取镜像 {}", reference);
                 let reference_clone = reference.clone();
                 self.run_task(title, cx, move |p| engine::pull_image(p, &reference_clone));
             }
@@ -845,8 +927,8 @@ impl Whaler {
                 if name.is_empty() {
                     self.toast(
                         ToastKind::Error,
-                        "请填写数据卷名称",
-                        "名称只能包含字母、数字、下划线和连字符",
+                        t("请填写数据卷名称"),
+                        t("名称只能包含字母、数字、下划线和连字符"),
                         cx,
                     );
                     self.focus_input(&m.name, cx);
@@ -855,7 +937,7 @@ impl Whaler {
                 let driver = m.driver.read(cx).value().trim().to_string();
                 let labels = m.labels.read(cx).value();
                 self.close_modal(cx);
-                let title = format!("创建数据卷 {name}");
+                let title = tf!("创建数据卷 {}", name);
                 self.run_task(title, cx, move |p| {
                     engine::create_volume(p, &name, &driver, &labels)
                 });
@@ -863,7 +945,7 @@ impl Whaler {
             Modal::CreateNetwork(m) => {
                 let name = m.name.read(cx).value().trim().to_string();
                 if name.is_empty() {
-                    self.toast(ToastKind::Error, "请填写网络名称", "例如 web-net", cx);
+                    self.toast(ToastKind::Error, t("请填写网络名称"), t("例如 web-net"), cx);
                     self.focus_input(&m.name, cx);
                     return;
                 }
@@ -872,7 +954,7 @@ impl Whaler {
                 let driver = m.driver.clone();
                 let internal = m.internal;
                 self.close_modal(cx);
-                let title = format!("创建网络 {name}");
+                let title = tf!("创建网络 {}", name);
                 self.run_task(title, cx, move |p| {
                     engine::create_network(p, &name, &driver, &subnet, &gateway, internal)
                 });
@@ -880,7 +962,12 @@ impl Whaler {
             Modal::CreatePod(m) => {
                 let name = m.name.read(cx).value().trim().to_string();
                 if name.is_empty() {
-                    self.toast(ToastKind::Error, "请填写 Pod 名称", "例如 media-pod", cx);
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写 Pod 名称"),
+                        t("例如 media-pod"),
+                        cx,
+                    );
                     self.focus_input(&m.name, cx);
                     return;
                 }
@@ -893,14 +980,14 @@ impl Whaler {
                 {
                     self.toast(
                         ToastKind::Error,
-                        "当前引擎不支持 Pod",
-                        "请切换到 Podman 连接后再创建 Pod",
+                        t("当前引擎不支持 Pod"),
+                        t("请切换到 Podman 连接后再创建 Pod"),
                         cx,
                     );
                     return;
                 }
                 self.close_modal(cx);
-                let title = format!("创建 Pod {name}");
+                let title = tf!("创建 Pod {}", name);
                 self.run_task(title, cx, move |p| {
                     engine::create_pod(p, &name, &ports, &share)
                 });
@@ -916,21 +1003,26 @@ impl Whaler {
                 self.config.profiles.push(profile);
                 self.close_modal(cx);
                 match cfg::save_config(&self.config) {
-                    Ok(()) => self.toast(ToastKind::Info, "已添加引擎连接", label, cx),
-                    Err(e) => self.toast(ToastKind::Error, "配置保存失败", e, cx),
+                    Ok(()) => self.toast(ToastKind::Info, t("已添加引擎连接"), label, cx),
+                    Err(e) => self.toast(ToastKind::Error, t("配置保存失败"), e, cx),
                 }
                 self.switch_profile(id, cx);
             }
             Modal::Rename(m) => {
                 let name = m.name.read(cx).value().trim().to_string();
                 if name.is_empty() {
-                    self.toast(ToastKind::Error, "名称不能为空", "请输入新的容器名称", cx);
+                    self.toast(
+                        ToastKind::Error,
+                        t("名称不能为空"),
+                        t("请输入新的容器名称"),
+                        cx,
+                    );
                     self.focus_input(&m.name, cx);
                     return;
                 }
                 self.close_modal(cx);
                 let id = m.id;
-                let title = format!("重命名容器为 {name}");
+                let title = tf!("重命名容器为 {}", name);
                 let new_id = id.clone();
                 let new_name = name.clone();
                 self.run_task(title, cx, move |p| {
@@ -947,8 +1039,8 @@ impl Whaler {
                 if target.is_empty() {
                     self.toast(
                         ToastKind::Error,
-                        "请输入新的镜像标签",
-                        "例如 myapp:v1.2",
+                        t("请输入新的镜像标签"),
+                        t("例如 myapp:v1.2"),
                         cx,
                     );
                     self.focus_input(&m.target, cx);
@@ -956,7 +1048,7 @@ impl Whaler {
                 }
                 self.close_modal(cx);
                 let source = m.source;
-                let title = format!("标记镜像为 {target}");
+                let title = tf!("标记镜像为 {}", target);
                 self.run_task(title, cx, move |p| engine::tag_image(p, &source, &target));
             }
             Modal::Confirm(m) => {
@@ -979,113 +1071,116 @@ impl Whaler {
         let mut items = vec![
             PaletteItem {
                 id: "act:run",
-                title: "运行容器",
-                subtitle: "从镜像创建并启动新容器",
+                title: t("运行容器"),
+                subtitle: t("从镜像创建并启动新容器"),
                 icon: "rocket",
-                category: "操作",
+                category: t("操作"),
             },
             PaletteItem {
                 id: "act:pull",
-                title: "拉取镜像",
-                subtitle: "从远程仓库下载镜像",
+                title: t("拉取镜像"),
+                subtitle: t("从远程仓库下载镜像"),
                 icon: "download",
-                category: "操作",
+                category: t("操作"),
             },
             PaletteItem {
                 id: "act:audit",
-                title: "安全巡检",
-                subtitle: "运行离线静态配置检查并生成评分",
+                title: t("安全巡检"),
+                subtitle: t("运行离线静态配置检查并生成评分"),
                 icon: "shield-check",
-                category: "洞察",
+                category: t("洞察"),
             },
             PaletteItem {
                 id: "act:refresh",
-                title: "刷新当前引擎",
-                subtitle: "立即重新获取容器、镜像与资源统计",
+                title: t("刷新当前引擎"),
+                subtitle: t("立即重新获取容器、镜像与资源统计"),
                 icon: "rotate-cw",
-                category: "操作",
+                category: t("操作"),
             },
             PaletteItem {
                 id: "act:events",
-                title: "暂停 / 恢复事件流",
-                subtitle: "切换实时引擎事件监听",
+                title: t("暂停 / 恢复事件流"),
+                subtitle: t("切换实时引擎事件监听"),
                 icon: "activity",
-                category: "洞察",
+                category: t("洞察"),
             },
         ];
         if self.config.profiles.len() > 1 {
             items.push(PaletteItem {
                 id: "act:switch-engine",
-                title: "切换引擎",
-                subtitle: "在 Docker 与 Podman 连接之间切换",
+                title: t("切换引擎"),
+                subtitle: t("在 Docker 与 Podman 连接之间切换"),
                 icon: "zap",
-                category: "操作",
+                category: t("操作"),
             });
         }
         items.push(PaletteItem {
             id: "act:add-profile",
-            title: "添加引擎连接",
-            subtitle: "连接本地或远程 Docker / Podman",
+            title: t("添加引擎连接"),
+            subtitle: t("连接本地或远程 Docker / Podman"),
             icon: "server",
-            category: "设置",
+            category: t("设置"),
         });
-        for page in Page::PRIMARY_NAV
-            .iter()
-            .chain(Page::INSIGHT_NAV.iter())
-            .chain(std::iter::once(&Page::Settings))
-        {
+        items.push(PaletteItem {
+            id: "act:settings",
+            title: t("设置"),
+            subtitle: t("引擎连接、外观语言、刷新策略与启动模板"),
+            icon: "settings",
+            category: t("设置"),
+        });
+        for page in Page::PRIMARY_NAV.iter().chain(Page::INSIGHT_NAV.iter()) {
             items.push(PaletteItem {
                 id: page.nav_id(),
                 title: page.title(),
                 subtitle: page.subtitle(),
                 icon: page.icon(),
-                category: "跳转",
+                category: t("跳转"),
             });
         }
         items.extend([
             PaletteItem {
                 id: "act:scan-updates",
-                title: "检查镜像更新",
-                subtitle: "对比本地与远程仓库摘要",
+                title: t("检查镜像更新"),
+                subtitle: t("对比本地与远程仓库摘要"),
                 icon: "refresh-cw",
-                category: "洞察",
+                category: t("洞察"),
             },
             PaletteItem {
                 id: "act:create-volume",
-                title: "新建数据卷",
-                subtitle: "创建命名数据卷",
+                title: t("新建数据卷"),
+                subtitle: t("创建命名数据卷"),
                 icon: "database",
-                category: "操作",
+                category: t("操作"),
             },
             PaletteItem {
                 id: "act:create-network",
-                title: "新建网络",
-                subtitle: "创建自定义容器网络",
+                title: t("新建网络"),
+                subtitle: t("创建自定义容器网络"),
                 icon: "network",
-                category: "操作",
+                category: t("操作"),
             },
             PaletteItem {
                 id: "act:activity",
-                title: "打开活动日志",
-                subtitle: "查看本次会话中的变更操作与结果",
+                title: t("打开活动日志"),
+                subtitle: t("查看本次会话中的变更操作与结果"),
                 icon: "history",
-                category: "洞察",
+                category: t("洞察"),
             },
             PaletteItem {
                 id: "act:clear-filter",
-                title: "清除当前筛选",
-                subtitle: "清空搜索框与筛选条件",
+                title: t("清除当前筛选"),
+                subtitle: t("清空搜索框与筛选条件"),
                 icon: "filter",
-                category: "操作",
+                category: t("操作"),
             },
         ]);
         if supports_pods {
             items.push(PaletteItem {
                 id: "act:create-pod",
-                title: "创建 Pod",
-                subtitle: "Podman 专属：创建共享命名空间的容器组",
+                title: t("创建 Pod"),
+                subtitle: t("Podman 专属：创建共享命名空间的容器组"),
                 icon: "component",
-                category: "操作",
+                category: t("操作"),
             });
         }
         items
@@ -1147,7 +1242,7 @@ impl Whaler {
             "nav:security" => self.navigate(Page::Security, cx),
             "nav:updates" => self.navigate(Page::Updates, cx),
             "nav:events" => self.navigate(Page::Events, cx),
-            "nav:settings" => self.navigate(Page::Settings, cx),
+            "act:settings" => self.open_settings(cx),
             "act:run" => self.open_run_modal(None, cx),
             "act:pull" => self.open_pull_modal(None, cx),
             "act:audit" => {
@@ -1184,6 +1279,7 @@ impl Whaler {
 
     pub(crate) fn open_image_drawer(&mut self, image: Image, cx: &mut Context<Self>) {
         self.modal = Modal::None;
+        self.settings_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1230,6 +1326,7 @@ impl Whaler {
 
     pub(crate) fn open_volume_drawer(&mut self, volume: Volume, cx: &mut Context<Self>) {
         self.modal = Modal::None;
+        self.settings_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1239,6 +1336,7 @@ impl Whaler {
 
     pub(crate) fn open_network_drawer(&mut self, network: Network, cx: &mut Context<Self>) {
         self.modal = Modal::None;
+        self.settings_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1248,6 +1346,7 @@ impl Whaler {
 
     pub(crate) fn open_pod_drawer(&mut self, pod: Pod, cx: &mut Context<Self>) {
         self.modal = Modal::None;
+        self.settings_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1257,6 +1356,7 @@ impl Whaler {
 
     pub(crate) fn open_activity_drawer(&mut self, cx: &mut Context<Self>) {
         self.modal = Modal::None;
+        self.settings_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1269,9 +1369,11 @@ impl Whaler {
     // ─────────────────────────────────────────────────────────────────────────
 
     pub(crate) fn open_container(&mut self, id: String, tab: ContainerTab, cx: &mut Context<Self>) {
+        self.settings_open = false;
         self.stop_focus_log();
-        let terminal_input = cx
-            .new(|cx| TextInput::new(cx, "输入命令后回车执行，例如 uname -a", "").monospace(true));
+        let terminal_input = cx.new(|cx| {
+            TextInput::new(cx, t("输入命令后回车执行，例如 uname -a"), "").monospace(true)
+        });
         let sub = cx.subscribe(
             &terminal_input,
             |this: &mut Whaler, _input, ev: &InputEvent, cx| {
@@ -1473,7 +1575,7 @@ impl Whaler {
             Err(e) => {
                 focus.follow = false;
                 focus.log_error = Some(e.clone());
-                self.toast(ToastKind::Error, "无法跟随日志", e, cx);
+                self.toast(ToastKind::Error, t("无法跟随日志"), e, cx);
             }
         }
     }
@@ -1546,7 +1648,7 @@ impl Whaler {
         verb: &'static str,
         cx: &mut Context<Self>,
     ) {
-        let title = format!("{}容器 {}", engine::verb_label(verb), name);
+        let title = tf!("{}容器 {}", engine::verb_label(verb), name);
         self.run_task(title, cx, move |p| engine::container_action(p, &id, verb));
     }
 
@@ -1560,7 +1662,7 @@ impl Whaler {
         if ids.is_empty() {
             return;
         }
-        let title = format!("批量{} {} 个容器", engine::verb_label(verb), ids.len());
+        let title = tf!("批量{} {} 个容器", engine::verb_label(verb), ids.len());
         self.run_task(title, cx, move |p| {
             engine::bulk_container_action(p, &ids, verb, force)
         });
@@ -1574,11 +1676,12 @@ impl Whaler {
     ) {
         self.open_confirm(
             ConfirmModal {
-                title: "删除容器".into(),
-                message: format!(
-                    "确定要强制删除容器「{name}」吗？容器内未持久化的数据将丢失，此操作不可恢复。"
+                title: t("删除容器").into(),
+                message: tf!(
+                    "确定要强制删除容器「{}」吗？容器内未持久化的数据将丢失，此操作不可恢复。",
+                    name
                 ),
-                confirm_label: "删除容器".into(),
+                confirm_label: t("删除容器").into(),
                 danger: true,
                 action: ConfirmAction::RemoveContainer { id, name },
             },
@@ -1595,25 +1698,30 @@ impl Whaler {
             .map(|c| (c.id.clone(), c.name.clone()))
             .collect();
         if items.is_empty() {
-            self.toast(ToastKind::Info, "未选择容器", "请先勾选要删除的容器", cx);
+            self.toast(
+                ToastKind::Info,
+                t("未选择容器"),
+                t("请先勾选要删除的容器"),
+                cx,
+            );
             return;
         }
         items.sort_by(|a, b| a.1.cmp(&b.1));
         let names: Vec<String> = items.iter().take(4).map(|(_, n)| n.clone()).collect();
         let more = if items.len() > 4 {
-            format!(" 等 {} 个", items.len())
+            tf!(" 等 {} 个", items.len())
         } else {
             String::new()
         };
         self.open_confirm(
             ConfirmModal {
-                title: format!("删除 {} 个容器", items.len()),
-                message: format!(
+                title: tf!("删除 {} 个容器", items.len()),
+                message: tf!(
                     "将强制删除：{}{}。未持久化的数据会丢失，此操作不可恢复。",
-                    names.join("、"),
+                    names.join(t("、")),
                     more
                 ),
-                confirm_label: "全部删除".into(),
+                confirm_label: t("全部删除").into(),
                 danger: true,
                 action: ConfirmAction::RemoveContainers(items),
             },
@@ -1661,7 +1769,12 @@ impl Whaler {
 
     pub(crate) fn start_run(&mut self, spec: RunSpec, cx: &mut Context<Self>) {
         let Some(profile) = self.profile() else {
-            self.toast(ToastKind::Error, "未选择引擎", "请先选择一个引擎连接", cx);
+            self.toast(
+                ToastKind::Error,
+                t("未选择引擎"),
+                t("请先选择一个引擎连接"),
+                cx,
+            );
             return;
         };
         let label = if spec.name.trim().is_empty() {
@@ -1669,7 +1782,7 @@ impl Whaler {
         } else {
             spec.name.clone()
         };
-        let title = format!("启动容器 {label}");
+        let title = tf!("启动容器 {}", label);
         self.pending_tasks += 1;
         self.next_auto_refresh = Instant::now() + Duration::from_secs(8);
         cx.notify();
@@ -1694,8 +1807,8 @@ impl Whaler {
         match result {
             Ok(id) => {
                 let id = id.trim().to_string();
-                self.push_activity(title.clone(), true, format!("容器已启动 · ID {id}"));
-                self.toast(ToastKind::Success, title, "容器已启动", cx);
+                self.push_activity(title.clone(), true, tf!("容器已启动 · ID {}", id));
+                self.toast(ToastKind::Success, title, t("容器已启动"), cx);
                 self.page = Page::Containers;
                 self.selected_containers.clear();
                 self.container_filter = ContainerFilter::All;
@@ -1720,7 +1833,7 @@ impl Whaler {
         };
         let reference = image.reference();
         let key = image.update_key();
-        let title = format!("拉取更新 {reference}");
+        let title = tf!("拉取更新 {}", reference);
         self.pending_tasks += 1;
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -1736,7 +1849,7 @@ impl Whaler {
                         this.toast(
                             ToastKind::Success,
                             title,
-                            "镜像已更新，重新创建容器后生效",
+                            t("镜像已更新，重新创建容器后生效"),
                             cx,
                         );
                     }
@@ -1759,7 +1872,7 @@ impl Whaler {
             return;
         };
         let count = refs.len();
-        let title = format!("批量拉取 {count} 个镜像更新");
+        let title = tf!("批量拉取 {} 个镜像更新", count);
         self.pending_tasks += 1;
         self.updates.clear();
         cx.notify();
@@ -1775,14 +1888,15 @@ impl Whaler {
                         }
                     }
                     if fails.is_empty() {
-                        Ok(format!("成功拉取 {ok} 个镜像，重新创建容器后生效"))
+                        Ok(tf!("成功拉取 {} 个镜像，重新创建容器后生效", ok))
                     } else if ok == 0 {
-                        Err(format!("全部失败：{}", fails.join("；")))
+                        Err(tf!("全部失败：{}", fails.join(t("；"))))
                     } else {
-                        Err(format!(
-                            "成功 {ok} 个，失败 {} 个：{}",
+                        Err(tf!(
+                            "成功 {} 个，失败 {} 个：{}",
+                            ok,
                             fails.len(),
-                            fails.join("；")
+                            fails.join(t("；"))
                         ))
                     }
                 })
@@ -1802,8 +1916,8 @@ impl Whaler {
         if kinds.is_empty() {
             self.toast(
                 ToastKind::Info,
-                "未选择清理项",
-                "请至少勾选一项要清理的资源",
+                t("未选择清理项"),
+                t("请至少勾选一项要清理的资源"),
                 cx,
             );
             return;
@@ -1811,12 +1925,12 @@ impl Whaler {
         let labels: Vec<&str> = kinds.iter().map(|k| k.label()).collect();
         self.open_confirm(
             ConfirmModal {
-                title: "执行资源清理".into(),
-                message: format!(
+                title: t("执行资源清理").into(),
+                message: tf!(
                     "将永久清理：{}。未使用的数据一旦删除无法恢复，请确认没有仍需保留的内容。",
-                    labels.join("、")
+                    labels.join(t("、"))
                 ),
-                confirm_label: "开始清理".into(),
+                confirm_label: t("开始清理").into(),
                 danger: true,
                 action: ConfirmAction::Prune(kinds),
             },
@@ -1835,20 +1949,20 @@ impl Whaler {
         if running.is_empty() {
             self.toast(
                 ToastKind::Info,
-                "没有运行中的容器",
-                "当前所有容器都已停止",
+                t("没有运行中的容器"),
+                t("当前所有容器都已停止"),
                 cx,
             );
             return;
         }
         self.open_confirm(
             ConfirmModal {
-                title: "停止全部容器".into(),
-                message: format!(
+                title: t("停止全部容器").into(),
+                message: tf!(
                     "将停止当前引擎上 {} 个正在运行的容器，正在处理的请求会被中断。",
                     running.len()
                 ),
-                confirm_label: "全部停止".into(),
+                confirm_label: t("全部停止").into(),
                 danger: true,
                 action: ConfirmAction::StopAll,
             },
@@ -1865,7 +1979,7 @@ impl Whaler {
                     }
                 }
                 self.selected_containers.remove(&id);
-                let title = format!("删除容器 {name}");
+                let title = tf!("删除容器 {}", name);
                 let rm_id = id;
                 self.run_task(title, cx, move |p| {
                     engine::remove_container(p, &rm_id, true)
@@ -1886,29 +2000,29 @@ impl Whaler {
                 }
                 self.selected_containers.clear();
                 let count = ids.len();
-                let title = format!("删除 {count} 个容器");
+                let title = tf!("删除 {} 个容器", count);
                 self.run_task(title, cx, move |p| {
                     engine::bulk_container_action(p, &ids, "remove", true)
                 });
             }
             ConfirmAction::RemoveImage { target, label } => {
-                let title = format!("删除镜像 {label}");
+                let title = tf!("删除镜像 {}", label);
                 self.run_task(title, cx, move |p| engine::remove_image(p, &target, false));
             }
             ConfirmAction::RemoveVolume { name } => {
-                let title = format!("删除数据卷 {name}");
+                let title = tf!("删除数据卷 {}", name);
                 self.run_task(title, cx, move |p| engine::remove_volume(p, &name, false));
             }
             ConfirmAction::RemoveNetwork { name } => {
-                let title = format!("删除网络 {name}");
+                let title = tf!("删除网络 {}", name);
                 self.run_task(title, cx, move |p| engine::remove_network(p, &name));
             }
             ConfirmAction::RemovePod { name } => {
-                let title = format!("删除 Pod {name}");
+                let title = tf!("删除 Pod {}", name);
                 self.run_task(title, cx, move |p| engine::remove_pod(p, &name, true));
             }
             ConfirmAction::Prune(kinds) => {
-                let title = "清理引擎资源".to_string();
+                let title = t("清理引擎资源").to_string();
                 self.run_task(title, cx, move |p| engine::prune_many(p, &kinds));
             }
             ConfirmAction::StopAll => {
@@ -1974,15 +2088,15 @@ impl Whaler {
                     if errors > 0 {
                         this.toast(
                             ToastKind::Info,
-                            "安全巡检完成（部分容器未检查）",
-                            format!("已检查 {count} 个容器，{errors} 个容器 inspect 失败"),
+                            t("安全巡检完成（部分容器未检查）"),
+                            tf!("已检查 {} 个容器，{} 个容器 inspect 失败", count, errors),
                             cx,
                         );
                     } else if count > 0 && high > 0 {
                         this.toast(
                             ToastKind::Info,
-                            "安全巡检完成",
-                            format!("发现 {high} 项高危问题，建议尽快处理"),
+                            t("安全巡检完成"),
+                            tf!("发现 {} 项高危问题，建议尽快处理", high),
                             cx,
                         );
                     }
@@ -2004,8 +2118,8 @@ impl Whaler {
         if images.is_empty() {
             self.toast(
                 ToastKind::Info,
-                "没有可检查的镜像",
-                "先拉取或构建一个镜像",
+                t("没有可检查的镜像"),
+                t("先拉取或构建一个镜像"),
                 cx,
             );
             return;
@@ -2014,7 +2128,9 @@ impl Whaler {
         self.updates_scanning = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            let results = cx.background_spawn(async move { registry::check_updates(&images) }).await;
+            let results = cx
+                .background_spawn(async move { registry::check_updates(&images) })
+                .await;
             let _ = this.update(cx, |this: &mut Whaler, cx| {
                 this.updates_scanning = false;
                 if this.epoch != epoch {
@@ -2024,18 +2140,38 @@ impl Whaler {
                 for r in results {
                     map.insert(format!("{}|{}", r.image_id, r.image), r);
                 }
-                let available = map.values().filter(|r| r.status == UpdateStatus::UpdateAvailable).count();
-                let up_to_date = map.values().filter(|r| r.status == UpdateStatus::UpToDate).count();
-                let failed = map.values().filter(|r| r.status == UpdateStatus::Error).count();
-                let local = map.values().filter(|r| r.status == UpdateStatus::LocalOnly).count();
+                let available = map
+                    .values()
+                    .filter(|r| r.status == UpdateStatus::UpdateAvailable)
+                    .count();
+                let up_to_date = map
+                    .values()
+                    .filter(|r| r.status == UpdateStatus::UpToDate)
+                    .count();
+                let failed = map
+                    .values()
+                    .filter(|r| r.status == UpdateStatus::Error)
+                    .count();
+                let local = map
+                    .values()
+                    .filter(|r| r.status == UpdateStatus::LocalOnly)
+                    .count();
                 this.updates = map;
                 this.updates_last_scan = Some(chrono::Utc::now().timestamp());
                 cx.notify();
-                let msg = format!(
-                    "{available} 个可更新 · {up_to_date} 个最新 · {local} 个仅本地 · {failed} 个失败"
+                let msg = tf!(
+                    "{} 个可更新 · {} 个最新 · {} 个仅本地 · {} 个失败",
+                    available,
+                    up_to_date,
+                    local,
+                    failed
                 );
-                let kind = if available > 0 { ToastKind::Info } else { ToastKind::Success };
-                this.toast(kind, "镜像更新检查完成", msg, cx);
+                let kind = if available > 0 {
+                    ToastKind::Info
+                } else {
+                    ToastKind::Success
+                };
+                this.toast(kind, t("镜像更新检查完成"), msg, cx);
             });
         })
         .detach();
@@ -2081,20 +2217,20 @@ impl Whaler {
         if refs.is_empty() {
             self.toast(
                 ToastKind::Info,
-                "没有可更新的镜像",
-                "先运行一次更新检查",
+                t("没有可更新的镜像"),
+                t("先运行一次更新检查"),
                 cx,
             );
             return;
         }
         self.open_confirm(
             ConfirmModal {
-                title: format!("拉取 {} 个镜像更新", refs.len()),
-                message: format!(
+                title: tf!("拉取 {} 个镜像更新", refs.len()),
+                message: tf!(
                     "将依次重新拉取：{}。已有容器不会自动重建，更新后请重新创建容器以应用新版本。",
-                    refs.join("、")
+                    refs.join(t("、"))
                 ),
-                confirm_label: "全部拉取".into(),
+                confirm_label: t("全部拉取").into(),
                 danger: false,
                 action: ConfirmAction::PullAllUpdates(refs),
             },
@@ -2136,7 +2272,12 @@ impl Whaler {
         }
         if let Err(e) = self.attach_event_stream(&profile) {
             self.events_following = false;
-            self.toast(ToastKind::Error, "事件流启动失败", ellipsize(&e, 160), cx);
+            self.toast(
+                ToastKind::Error,
+                t("事件流启动失败"),
+                ellipsize(&e, 160),
+                cx,
+            );
         }
         if prefill {
             let epoch = self.epoch;

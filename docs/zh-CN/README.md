@@ -18,7 +18,8 @@
 | 支持引擎 | Docker CLI、Podman CLI（本地或远程连接） |
 | 已验证平台 | Linux（KDE Wayland，Vulkan / RADV） |
 | 代码层平台支持 | Linux、macOS、Windows（0.1.0 未在 macOS / Windows 实机验证） |
-| 软件界面语言 | 0.1.x 仅简体中文 |
+| 软件界面语言 | 简体中文、English（默认跟随系统） |
+| 界面主题 | 跟随系统 / 深色（深海夜色）/ 浅色（晨雾） |
 | 文档语言 | 英文、简体中文 |
 | 配置文件 | Linux `~/.config/whaler/config.json`；macOS `~/Library/Application Support/whaler/config.json`；Windows `%APPDATA%\whaler\config.json` |
 | 开源许可 | Apache-2.0 |
@@ -30,7 +31,7 @@
 
 1. [环境要求与安装](user-guide.md#1-环境要求与安装)
 2. [首次启动与核心概念](user-guide.md#2-首次启动与核心概念)
-3. [各页面与对话框](user-guide.md#5-工作台dashboard) —— 工作台、容器、镜像、数据卷、网络、应用栈、Pods、资源清理、安全巡检、镜像更新、事件流、设置
+3. [各页面与对话框](user-guide.md#5-工作台dashboard) —— 工作台、容器、镜像、数据卷、网络、应用栈、Pods、资源清理、安全巡检、镜像更新、事件流，以及独立弹出的设置界面
 4. [运行容器表单字段参考](user-guide.md#62-运行容器表单字段参考)
 5. [键盘快捷键](user-guide.md#18-键盘快捷键) 与 [限制与行为速查](user-guide.md#19-限制与行为速查)
 6. [常见问题与排查](user-guide.md#20-常见问题与排查)
@@ -68,4 +69,4 @@
 
 ## 软件语言说明
 
-Whaler 在 v0.1.0 中界面文字仅提供简体中文，暂未提供应用内语言切换。文档在英文版中使用“中文标签 + 英文释义”的方式，帮助英文读者将文档与运行中的软件对应。界面多语言计划见[路线图：界面多语言](roadmap.md#5-界面多语言)。
+Whaler 界面支持简体中文与 English；默认的**跟随系统**选项会在系统语言以 `zh` 开头时使用中文，否则使用英文。可在独立弹出的设置界面中切换语言（以及主题）。文档以“简体中文标签 + 英文释义”的方式书写，对应任一种界面语言下显示的标签。计划与现状见[路线图：主题与语言](roadmap.md#5-主题与语言)。

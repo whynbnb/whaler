@@ -23,9 +23,9 @@ This guide is for contributors building, testing, debugging, and extending Whale
 ## 1. Before you start
 
 - Read the [Architecture guide](architecture.md) first if you plan to change state management, async tasks, or backend commands.
-- Skim the [User guide](user-guide.md) to understand the Chinese UI labels quoted throughout the code and docs.
+- Skim the [User guide](user-guide.md) to understand the UI labels (documented as Simplified Chinese plus English gloss) quoted throughout the code and docs.
 - Make sure `cargo test --lib` passes before and after your change.
-- Whaler’s UI text is currently Simplified Chinese and hard-coded. New user-visible strings should follow that convention until localization is implemented (see [Roadmap](roadmap.md#5-ui-localization)).
+- UI text is localized through `t()`/`tf!()` with the Simplified Chinese source string as the lookup key. New user-visible strings must be wrapped and added to `src/i18n_en.rs`; never hard-code colors outside `theme.rs` (see [Architecture: i18n](architecture.md#57-internationalization-i18nrs-i18n_enrs) and [theme](architecture.md#53-theme-and-design-tokens)).
 
 ## 2. Toolchain and platform prerequisites
 
@@ -33,6 +33,7 @@ This guide is for contributors building, testing, debugging, and extending Whale
 
 - Edition 2024 (requires a recent toolchain; verified with `rustc 1.103.0-nightly`).
 - `cargo`, `rustfmt` (for `cargo fmt`).
+- No extra system dependency for language/theme: `sys-locale` (already in `Cargo.toml`) reads the OS locale; appearance follows GPUI window appearance.
 
 ### Linux
 
@@ -72,7 +73,7 @@ cargo check                         # fast type/warning check
 
 The first build is dependency-heavy (GPUI, renderer, wgpu, ureq/rustls). Subsequent incremental builds are quick.
 
-**Window defaults:** 1520×960 logical pixels, minimum 1320×800, native decorations, app id `whaler`, title “Whaler”. The native title is updated at render time to `Whaler · <page> — <profile>`.
+**Window defaults:** 1520×960 logical pixels, minimum 1320×800, native decorations, app id `whaler`, title “Whaler”. The native title is updated at render time to `Whaler · <page or Settings> — <profile>`.
 
 **Environment variables:**
 
@@ -96,15 +97,18 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 
 ### 4.2 What the unit tests cover
 
-All are in `src/backend/` behind `#[cfg(test)]`:
+There are **26 passing tests** plus one ignored network test. They live next to the modules they cover behind `#[cfg(test)]` (most under `src/backend/`, with i18n/theme tests at the crate root):
 
 | Module | Tests |
 | --- | --- |
 | `models.rs` | Human-size parsing and formatting; `RunSpec::args()`/`preview()` construction including quoted commands; timestamp parsing formats |
 | `engine.rs` | Docker port-string parsing and baseline port merging; Docker container line parsing (including Compose labels); Podman stats JSON shape; event line parsing for both engines; ANSI stripping |
 | `audit.rs` | Clean container scores 100/A; risky container accumulates high findings with a low score and never leaks secret values; sensitive-path boundary matching |
-| `config.rs` | `new_profile` argument parsing and default binary; `sanitize` repairs missing active profile, empty binary, invalid refresh interval |
+| `config.rs` | `new_profile` argument parsing and default binary; `sanitize` repairs missing active profile, empty binary, invalid refresh interval; legacy configs default `theme`/`language` to `system` and explicit values parse |
 | `registry.rs` | Docker official reference normalization; Podman fully qualified reference; GHCR and Quay parsing; dangling references; Bearer challenge parsing; local digest selection; ignored live GHCR lookup |
+| `theme.rs` | `ThemeMode` resolution for System/Dark/Light against system dark/light |
+| `i18n.rs` | `LanguageMode` resolution; positional `{}` template substitution edge cases |
+| `i18n_en.rs` | English table sorted/non-empty, `{}` placeholder count parity for every entry, known translations |
 
 Tests avoid the network and engines by default so CI can run them anywhere. The ignored live registry test uses `ghcr.io/dockur/windows:5.07`; it can fail on networks that block GHCR.
 
@@ -123,19 +127,28 @@ They do not delete or modify pre-existing containers or images. If a test fails 
 - **Audit rules:** construct `ContainerDetail` values via a base helper, apply the risky field, assert on findings/score and that secrets never appear in detail strings.
 - **Registry logic:** test reference parsing for new host/port shapes and challenge parsing; keep network tests `#[ignore]`.
 - **Config sanitization:** add cases for any new config field defaults/migration.
+- **i18n/theme:** add translations to the sorted table (the parity test checks placeholder counts); keep theme resolution pure and tested.
 
 ### 4.5 Known test gaps
 
-- No automated UI/widget tests; rendering and interaction are verified manually.
+- No automated UI/widget tests; rendering and interaction are verified manually (both themes and both languages should be spot-checked).
 - No tests for `LineStream` process lifecycle (covered indirectly by live/manual use).
 - No tests for Docker/Podman remote connection modes.
+- No automated check that every CJK literal in source is wrapped in `t()`/`tf!()`; rely on review plus `cargo check`/manual English-mode traversal.
+
+### 4.6 Translation and theme rules
+
+- **Source-string keys:** wrap UI/backend messages with `t("简体中文")` or `tf!("… {} …", args)`; use `tr(...)` for persisted/dynamic strings (for example built-in preset names). Keep placeholders as positional `{}` and pre-format `:?`/`:.1` values at the call site.
+- **Translation table:** add the English text to `src/i18n_en.rs` keeping keys sorted and `{}` counts identical. To disambiguate contexts, use a distinct Chinese source string (for example a field label vs. a page title).
+- **No raw colors:** read colors through `theme::*` accessors at render time. Never cache an `Rgba` from a theme function across frames or store one in state, or theme switching will not update it. Add new tokens to both `DARK` and `LIGHT` palettes.
+- **Generated strings:** eagerly produced strings stored in state (audit findings, update results, snapshot errors, activity entries) use the language at generation time; `set_language_mode` refreshes the snapshot, re-runs audits, and re-scans updates. Historical activity/toast entries intentionally keep their original language.
 
 ## 5. Manual smoke checklist
 
 Use a disposable set of containers/Pods or clean up after yourself. Run the debug or release binary against a real Docker or Podman engine and check the following before a release.
 
 ### Startup and engines
-- [ ] Fresh config (no `~/.config/whaler/config.json`): app opens on Dashboard with Local Docker; or shows the offline card with a readable error if Docker is unavailable.
+- [ ] Fresh config (no `~/.config/whaler/config.json`): app opens on Dashboard with Local Docker; or shows the offline card with a readable error if Docker is unavailable. With `theme`/`language` absent the app follows the OS appearance and locale (`zh*` → Chinese, otherwise English).
 - [ ] Engine switcher opens below the switcher card; switching to Local Podman resets data, sidebar gains the Pods item, and the title bar updates.
 - [ ] Add a connection with empty fields (defaults to Docker); add or switch to a Podman connection; deleting a non-active profile works; deleting the last profile is rejected.
 - [ ] Stop the engine (or switch to a bad connection): offline card appears; fix/retry restores data and the event stream resumes.
@@ -167,11 +180,13 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 - [ ] Events prefill loads historical events; pause/resume/reload/clear behave as described; filters/counts update; container event rows open details.
 
 ### Settings, palette, and overlays
+- [ ] Settings opens as a standalone popup (not a page) from sidebar Preferences → Settings, the sidebar footer card, the engine menu, the offline card, and the command palette; header has Add connection + close; footer has Done; Esc, backdrop click, and X close it; add-connection/new-template modals stack above Settings and return to it when closed.
+- [ ] Appearance & language chips: theme Follow system / Dark / Light applies immediately, persists across restart, and updates all surfaces (sidebar, cards, code blocks, buttons, charts, icons) without leftover dark-only colors; language Follow system / Simplified Chinese / English applies immediately across pages, dialogs, toasts, and engine messages, updates the search/terminal placeholders, re-runs an existing audit and update scan, translates built-in preset names, and persists `theme`/`language` in `config.json`.
 - [ ] Refresh interval chips persist and change the dashboard footer cadence; manual mode stops timed refreshes.
-- [ ] Presets: use, delete, and create via “Save as preset”; Dashboard shows the first four.
-- [ ] Command palette opens with Ctrl/⌘+K and top-bar search; navigation and action commands work; empty query shows 8 commands; Up/Down/Enter/Esc work.
-- [ ] Activity drawer lists completed mutating tasks and can be cleared; toasts expire and can be dismissed.
-- [ ] Config file appears at the documented path; corrupting it produces a backup and default startup.
+- [ ] Presets: use, delete, and create via “Save as preset”; Dashboard shows the first four; built-in preset names/descriptions switch language while custom ones stay as entered.
+- [ ] Command palette opens with Ctrl/⌘+K and top-bar search; navigation and action commands work (Settings opens the dialog); empty query shows 8 commands; Up/Down/Enter/Esc work.
+- [ ] Activity drawer lists completed mutating tasks and can be cleared; toasts expire and can be dismissed; existing activity entries keep their recorded language after a language switch.
+- [ ] Config file appears at the documented path; corrupting it produces a backup and default startup; old configs without `theme`/`language` start in System/System.
 
 ## 6. Debugging and logging
 
@@ -222,8 +237,9 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 ### General
 
 - Format with `cargo fmt`. Keep `cargo check` free of warnings.
-- Backend functions are synchronous and return `Result<T, String>` for user-facing errors; messages shown to users are Simplified Chinese. Engine stderr is preserved in error strings and summarized by `first_line`/`ellipsize` for toasts.
-- Frontend strings are Simplified Chinese. Code identifiers, comments, and documentation are English; commit messages are English (for example `feat: …`, `docs: …`, `fix: …`).
+- Backend functions are synchronous and return `Result<T, String>` for user-facing errors; user-facing messages are localized through `t()`/`tf!()` (Simplified Chinese source keys, English table lookup). Engine stderr is preserved in error strings and summarized by `first_line`/`ellipsize` for toasts.
+- Frontend strings are localized the same way (no bare Chinese literals outside the translation table keys and canonical built-in preset data in `Preset::defaults()`). Code identifiers, comments, and documentation are English; commit messages are English (for example `feat: …`, `docs: …`, `fix: …`).
+- Theme: read colors only via `theme::*` semantic functions; never hard-code `rgb(...)` outside `theme.rs` or store theme colors in state.
 - Avoid adding new dependencies without a clear need; the dependency graph is already sizeable due to GPUI and rustls.
 
 ### GPUI interaction rules
@@ -254,7 +270,7 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 
 ### Documentation rules
 
-- UI strings and docs: UI remains Simplified Chinese in v0.1.x; documentation is bilingual.
+- UI strings and docs: the app UI supports Simplified Chinese and English plus Follow system; both localizations must be updated together (wrap new strings with `t()`/`tf!()` and add them to `i18n_en.rs`). Documentation is bilingual.
 - Any user-visible or architectural change must be reflected in **both** `docs/en/*` and `docs/zh-CN/*` in the same commit. Root READMEs summarize and link to the detailed docs.
 - Keep cross-document anchors and relative links working. The documentation hubs (`docs/README.md`, `docs/en/README.md`, `docs/zh-CN/README.md`) link to every guide.
 
@@ -269,6 +285,9 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 
 ### Runtime issues
 
+- **Language or theme looks stale after switching:** all colors must be read from `theme::*` during render, and generated strings stored in state are only refreshed by re-running their producer (snapshot refresh, audit, update scan). Existing activity/toast entries keep their original language by design.
+- **A string appears in Chinese in English mode:** the source literal was not wrapped with `t()`/`tf!()` or is missing from `src/i18n_en.rs` (lookup falls back to the Chinese key). Add it to the table and rebuild.
+- **Follow system picks the wrong theme/language:** theme reads `window.appearance()` (on Linux via the XDG desktop portal / X11; on macOS NSAppearance); language reads `sys_locale::get_locale()` at startup and when selecting Follow system. Pick Dark/Light or Chinese/English explicitly, or check the OS locale.
 - **Window fails to open on Linux:** verify `WAYLAND_DISPLAY` or `DISPLAY` is set for the process and that a GPU driver is available. Run with `RUST_LOG=info` to see GPUI’s compositor/GPU logs. Under X11-only sessions, ensure the `x11` feature is enabled in `Cargo.toml` (it is by default via `gpui_platform` features); same for `wayland`.
 - **Chinese text renders as boxes or looks inconsistent:** install a CJK system font; the bundled fonts cover Latin only.
 - **Icons are invisible after adding/changing one:** check the name spelling, that the SVG is in `assets/icons`, and that `.text_color(...)` is set on the `Svg`. Rebuild so `build.rs` picks it up.
@@ -298,6 +317,7 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 | Shortcuts | `ctrl-*` bindings used (plus `cmd-*` variants accepted) | `cmd-*` bindings work (Ctrl variants may also be accepted depending on keymap) | `ctrl-*` bindings |
 | Engine binaries | `docker` / `podman` expected in PATH | May live in `/usr/local/bin`, `/opt/homebrew/bin`, or Docker Desktop paths; set custom binary explicitly | May be `docker.exe` / `podman.exe` or full paths; console windows hidden |
 | Config location | `~/.config/whaler/config.json` (via `dirs`) | `~/Library/Application Support/whaler/config.json` | `%APPDATA%\whaler\config.json` |
+| System theme/locale | `window.appearance()` (XDG portal on Wayland; X11 fallback) and `sys-locale` (`LANG` etc.) | `NSAppearance` + macOS locale via `sys-locale`; follow-system untested on hardware | GPUI window appearance + Windows locale via `sys-locale`; untested on hardware |
 | Fonts | System CJK fallback needed | System CJK fallback (PingFang etc.); untested | System CJK fallback (Microsoft YaHei etc.); untested |
 | Packaging | None (plain binary) | None (no `.app` bundle) | None (no installer/manifest beyond GPUI’s default) |
 
@@ -307,7 +327,7 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 - [ ] `cargo check` with zero warnings
 - [ ] `cargo test --lib` passes
 - [ ] Optional on a machine with engines: live tests pass (`docker_live_snapshot`, `podman_live_snapshot`, `podman_pod_create_and_remove`)
-- [ ] Manual smoke checklist completed on the target platform(s)
+- [ ] Manual smoke checklist completed on the target platform(s), including Settings popup, all three theme modes, and both UI languages
 - [ ] README and docs updated in both English and Chinese; screenshots refreshed if UI changed
 - [ ] Version references updated (`Cargo.toml`, `APP_VERSION` is derived from `CARGO_PKG_VERSION`, docs)
 - [ ] No test containers, Pods, `~/.config/whaler` fixtures, or temporary logs left behind
@@ -320,5 +340,5 @@ There is no CI workflow checked in yet. A minimal pipeline would run `cargo fmt 
 - **Languages:** keep `README.md` (English, default) and `README.zh-CN.md` (Chinese) in sync, each linking to the other at the very top. Detailed guides live under `docs/en/` and `docs/zh-CN/` with identical file names (`user-guide.md`, `security-and-updates.md`, `architecture.md`, `development.md`, `roadmap.md`).
 - **Hubs:** `docs/README.md` is the top-level documentation hub; `docs/en/README.md` and `docs/zh-CN/README.md` are language-specific tables of contents.
 - **Screenshots:** stored in `docs/screenshots/` and referenced relatively from docs (`../screenshots/<name>.png`) and from root READMEs (`docs/screenshots/<name>.png`). Refresh screenshots when UI layout changes.
-- **UI labels in English docs:** quote the Chinese label and add an English gloss in parentheses or italics.
+- **UI labels in English docs:** quote the Simplified Chinese label and add an English gloss in parentheses or italics; both forms correspond to labels the app can display depending on the language setting.
 - **Versioning:** docs describe the current released version in the repository. When making a breaking change, update docs, code, tests, and (if applicable) the roadmap in one commit.

@@ -1,10 +1,12 @@
 use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::{EngineKind, short_id};
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, FontWeight, Rgba, Stateful, div, px, rgb};
+use gpui::{AnyElement, Context, Div, FontWeight, Rgba, Stateful, div, px};
 
 fn nav_label(text: &'static str) -> AnyElement {
     div()
@@ -63,15 +65,15 @@ impl Whaler {
             .text_size(px(13.));
         if active {
             item = item
-                .bg(rgb(0x11262B))
+                .bg(theme::nav_active_bg())
                 .text_color(theme::accent())
                 .border_1()
-                .border_color(rgb(0x1D3B3D));
+                .border_color(theme::nav_active_border());
         } else {
             item = item
                 .text_color(theme::muted())
                 .border_1()
-                .border_color(rgb(0x000000).opacity(0.0))
+                .border_color(gpui::transparent_black())
                 .hover(|s| s.bg(theme::surface()).text_color(theme::text()));
         }
         item = item
@@ -87,23 +89,63 @@ impl Whaler {
         item.on_click(cx.listener(move |this, _, _, cx| this.navigate(page, cx)))
     }
 
+    fn settings_nav_item(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let active = self.settings_open;
+        let mut item = div()
+            .id("nav-settings-popup")
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .h(px(38.))
+            .px(px(10.))
+            .rounded(px(9.))
+            .cursor_pointer()
+            .font_family(theme::FONT_SANS)
+            .font_weight(if active {
+                FontWeight::SEMIBOLD
+            } else {
+                FontWeight::MEDIUM
+            })
+            .text_size(px(13.));
+        if active {
+            item = item
+                .bg(theme::nav_active_bg())
+                .text_color(theme::accent())
+                .border_1()
+                .border_color(theme::nav_active_border());
+        } else {
+            item = item
+                .text_color(theme::muted())
+                .border_1()
+                .border_color(gpui::transparent_black())
+                .hover(|s| s.bg(theme::surface()).text_color(theme::text()));
+        }
+        item.child(icon("settings").size(px(17.)).text_color(if active {
+            theme::accent()
+        } else {
+            theme::muted()
+        }))
+        .child(div().flex_1().min_w(px(0.)).truncate().child(t("设置")))
+        .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)))
+    }
+
     fn render_engine_switcher(&self, cx: &mut Context<Self>) -> AnyElement {
         let profile = self.config.active().cloned();
         let online = self.snapshot.info.connected;
         let (name, kind, version) = match &profile {
             Some(p) => (p.name.clone(), p.kind, self.snapshot.info.version.clone()),
-            None => ("未配置引擎".into(), EngineKind::Docker, String::new()),
+            None => (t("未配置引擎").into(), EngineKind::Docker, String::new()),
         };
         let sub = match (&profile, online) {
             (Some(p), true) => {
                 if version.is_empty() {
-                    format!("{} · 已连接", p.kind.display())
+                    tf!("{} · 已连接", p.kind.display())
                 } else {
                     format!("{} {}", p.kind.display(), version)
                 }
             }
-            (Some(p), false) => format!("{} · 未连接", p.kind.display()),
-            (None, _) => "点击添加连接".into(),
+            (Some(p), false) => tf!("{} · 未连接", p.kind.display()),
+            (None, _) => t("点击添加连接").into(),
         };
         let dot_color = if online { theme::green() } else { theme::red() };
         let open = self.engine_menu_open;
@@ -197,7 +239,7 @@ impl Whaler {
                     .text_size(px(10.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(theme::faint())
-                    .child("引擎连接"),
+                    .child(t("引擎连接")),
             );
         for p in &self.config.profiles {
             let active = p.id == active_id;
@@ -267,14 +309,14 @@ impl Whaler {
                     .hover(|s| s.bg(theme::surface3()).text_color(theme::text()))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.engine_menu_open = false;
-                        this.navigate(Page::Settings, cx);
+                        this.open_settings(cx);
                     }))
                     .child(icon("settings").size(px(15.)).text_color(theme::muted()))
                     .child(
                         div()
                             .text_size(px(12.))
                             .font_weight(FontWeight::MEDIUM)
-                            .child("管理引擎连接…"),
+                            .child(t("管理引擎连接…")),
                     ),
             );
         div()
@@ -352,8 +394,8 @@ impl Whaler {
                 Page::Security => self.audit.as_ref().map(|a| {
                     tiny_badge(
                         a.grade.clone(),
-                        rgb(a.grade_color()),
-                        rgb(a.grade_color()).opacity(0.14),
+                        theme::grade_color(a.score),
+                        theme::grade_color(a.score).opacity(0.14),
                     )
                 }),
                 Page::Updates => {
@@ -398,13 +440,13 @@ impl Whaler {
         let footer_title = active_profile
             .as_ref()
             .map(|p| p.name.clone())
-            .unwrap_or_else(|| "未配置引擎".into());
+            .unwrap_or_else(|| t("未配置引擎").into());
         let footer_sub = if online {
-            format!("已连接 · v{}", self.snapshot.info.version)
+            tf!("已连接 · v{}", self.snapshot.info.version)
         } else if self.refreshing || self.loading {
-            "正在连接…".into()
+            t("正在连接…").into()
         } else {
-            "离线 · 点击查看设置".into()
+            t("离线 · 点击查看设置").into()
         };
         let footer_dot = if online {
             theme::green()
@@ -470,12 +512,12 @@ impl Whaler {
                     .overflow_y_scroll()
                     .px(px(12.))
                     .pb(px(8.))
-                    .child(nav_label("工作区"))
+                    .child(nav_label(t("工作区")))
                     .children(primary_nav)
-                    .child(nav_label("洞察与工具"))
+                    .child(nav_label(t("洞察与工具")))
                     .children(insight_nav)
-                    .child(nav_label("偏好"))
-                    .child(self.nav_item(Page::Settings, None, cx)),
+                    .child(nav_label(t("偏好")))
+                    .child(self.settings_nav_item(cx)),
             )
             .child(
                 div().flex_none().px(px(14.)).pb(px(14.)).pt(px(8.)).child(
@@ -491,7 +533,7 @@ impl Whaler {
                         .border_color(theme::border())
                         .cursor_pointer()
                         .hover(|s| s.bg(theme::surface2()))
-                        .on_click(cx.listener(|this, _, _, cx| this.navigate(Page::Settings, cx)))
+                        .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)))
                         .child(dot(footer_dot, 7.))
                         .child(
                             div()
@@ -568,7 +610,7 @@ impl Whaler {
             Page::Containers => {
                 if self.focus.is_none() {
                     out.push(
-                        btn_primary("tb-run", Some("rocket"), "运行容器")
+                        btn_primary("tb-run", Some("rocket"), t("运行容器"))
                             .on_click(cx.listener(|this, _, _, cx| this.open_run_modal(None, cx)))
                             .into_any_element(),
                     );
@@ -576,14 +618,14 @@ impl Whaler {
             }
             Page::Images => {
                 out.push(
-                    btn_primary("tb-pull", Some("download"), "拉取镜像")
+                    btn_primary("tb-pull", Some("download"), t("拉取镜像"))
                         .on_click(cx.listener(|this, _, _, cx| this.open_pull_modal(None, cx)))
                         .into_any_element(),
                 );
                 let label = if self.updates_scanning {
-                    "检查中…"
+                    t("检查中…")
                 } else {
-                    "检查更新"
+                    t("检查更新")
                 };
                 out.push(
                     btn_secondary("tb-scan-updates", Some("refresh-cw"), label)
@@ -593,14 +635,14 @@ impl Whaler {
             }
             Page::Volumes => {
                 out.push(
-                    btn_primary("tb-new-volume", Some("plus"), "新建数据卷")
+                    btn_primary("tb-new-volume", Some("plus"), t("新建数据卷"))
                         .on_click(cx.listener(|this, _, _, cx| this.open_create_volume_modal(cx)))
                         .into_any_element(),
                 );
             }
             Page::Networks => {
                 out.push(
-                    btn_primary("tb-new-network", Some("plus"), "新建网络")
+                    btn_primary("tb-new-network", Some("plus"), t("新建网络"))
                         .on_click(cx.listener(|this, _, _, cx| this.open_create_network_modal(cx)))
                         .into_any_element(),
                 );
@@ -613,7 +655,7 @@ impl Whaler {
                     .unwrap_or(false)
                 {
                     out.push(
-                        btn_primary("tb-new-pod", Some("plus"), "创建 Pod")
+                        btn_primary("tb-new-pod", Some("plus"), t("创建 Pod"))
                             .on_click(cx.listener(|this, _, _, cx| this.open_create_pod_modal(cx)))
                             .into_any_element(),
                     );
@@ -621,9 +663,9 @@ impl Whaler {
             }
             Page::Security => {
                 let label = if self.audit_loading {
-                    "巡检中…"
+                    t("巡检中…")
                 } else {
-                    "重新巡检"
+                    t("重新巡检")
                 };
                 out.push(
                     btn_secondary("tb-audit", Some("shield-check"), label)
@@ -646,9 +688,9 @@ impl Whaler {
                     })
                     .count();
                 let label = if self.updates_scanning {
-                    "检查中…"
+                    t("检查中…")
                 } else {
-                    "检查更新"
+                    t("检查更新")
                 };
                 let btn = if available > 0 {
                     btn_primary("tb-scan-updates", Some("refresh-cw"), label)
@@ -664,19 +706,12 @@ impl Whaler {
                         btn_secondary(
                             "tb-pull-all-updates",
                             Some("download"),
-                            format!("拉取全部 ({available})"),
+                            tf!("拉取全部 ({})", available),
                         )
                         .on_click(cx.listener(|this, _, _, cx| this.ask_pull_all_updates(cx)))
                         .into_any_element(),
                     );
                 }
-            }
-            Page::Settings => {
-                out.push(
-                    btn_primary("tb-add-profile", Some("plus"), "添加连接")
-                        .on_click(cx.listener(|this, _, _, cx| this.open_add_profile_modal(cx)))
-                        .into_any_element(),
-                );
             }
             _ => {}
         }
@@ -693,8 +728,8 @@ impl Whaler {
                 .or_else(|| self.focus.as_ref().map(|f| short_id(&f.id)))
                 .unwrap_or_default();
             (
-                "容器详情".to_string(),
-                format!("{name} · 实时状态、日志与容器内终端"),
+                t("容器详情").to_string(),
+                tf!("{} · 实时状态、日志与容器内终端", name),
             )
         } else {
             (page.title().to_string(), page.subtitle().to_string())
@@ -740,7 +775,7 @@ impl Whaler {
                         .flex_1()
                         .text_size(px(12.))
                         .text_color(theme::faint())
-                        .child("搜索或跳转…"),
+                        .child(t("搜索或跳转…")),
                 )
                 .child(kbd(kbd_label)),
         );
@@ -754,7 +789,7 @@ impl Whaler {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(theme::accent())
                     .child(icon("loader-circle").size(px(15.)))
-                    .child(format!("{} 项任务中", self.pending_tasks)),
+                    .child(tf!("{} 项任务中", self.pending_tasks)),
             );
         }
         let refresh_color = if refreshing {
@@ -829,7 +864,7 @@ impl Whaler {
             .config
             .active()
             .map(|p| p.name.clone())
-            .unwrap_or_else(|| "引擎".into());
+            .unwrap_or_else(|| t("引擎").into());
         let kind = self
             .config
             .active()
@@ -858,13 +893,13 @@ impl Whaler {
                             .size(px(18.))
                             .text_color(theme::accent()),
                     )
-                    .child(format!("正在连接 {name}…")),
+                    .child(tf!("正在连接 {}…", name)),
             )
             .child(
                 div()
                     .text_size(px(12.))
                     .text_color(theme::muted())
-                    .child(format!(
+                    .child(tf!(
                         "通过 {} CLI 读取容器、镜像、数据卷与实时资源统计",
                         kind.display()
                     )),
@@ -911,7 +946,7 @@ impl Whaler {
         let name = profile
             .as_ref()
             .map(|p| p.name.clone())
-            .unwrap_or_else(|| "引擎".into());
+            .unwrap_or_else(|| t("引擎").into());
         let kind = profile
             .as_ref()
             .map(|p| p.kind)
@@ -922,15 +957,15 @@ impl Whaler {
             .error
             .clone()
             .filter(|e| !e.trim().is_empty())
-            .unwrap_or_else(|| "引擎没有返回错误详情".into());
+            .unwrap_or_else(|| t("引擎没有返回错误详情").into());
         let next_id = self.next_profile_id();
         let hint = match kind {
-            EngineKind::Docker => {
-                "确认 Docker 已启动（Docker Desktop，或 systemctl start docker），并检查当前用户是否有权限访问 /var/run/docker.sock。"
-            }
-            EngineKind::Podman => {
-                "确认 Podman 可用（Linux 无需守护进程；macOS / Windows 请先运行 podman machine start），然后重试。"
-            }
+            EngineKind::Docker => t(
+                "确认 Docker 已启动（Docker Desktop，或 systemctl start docker），并检查当前用户是否有权限访问 /var/run/docker.sock。",
+            ),
+            EngineKind::Podman => t(
+                "确认 Podman 可用（Linux 无需守护进程；macOS / Windows 请先运行 podman machine start），然后重试。",
+            ),
         };
 
         let mut buttons = div()
@@ -939,16 +974,16 @@ impl Whaler {
             .gap(px(8.))
             .mt(px(4.))
             .child(
-                btn_primary("offline-retry", Some("rotate-cw"), "重试连接")
+                btn_primary("offline-retry", Some("rotate-cw"), t("重试连接"))
                     .on_click(cx.listener(|this, _, _, cx| this.refresh_now(cx))),
             )
             .child(
-                btn_secondary("offline-settings", Some("settings"), "打开连接设置")
-                    .on_click(cx.listener(|this, _, _, cx| this.navigate(Page::Settings, cx))),
+                btn_secondary("offline-settings", Some("settings"), t("打开连接设置"))
+                    .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx))),
             );
         if let Some(next) = next_id {
             buttons = buttons.child(
-                btn_ghost("offline-switch", Some("zap"), "切换到其他引擎").on_click(
+                btn_ghost("offline-switch", Some("zap"), t("切换到其他引擎")).on_click(
                     cx.listener(move |this, _, _, cx| this.switch_profile(next.clone(), cx)),
                 ),
             );
@@ -996,11 +1031,11 @@ impl Whaler {
                                             .text_size(px(16.))
                                             .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(theme::text())
-                                            .child(format!("无法连接到 {name}")),
+                                            .child(tf!("无法连接到 {}", name)),
                                     )
                                     .child(
                                         div().text_size(px(12.)).text_color(theme::muted()).child(
-                                            format!(
+                                            tf!(
                                                 "{} 引擎当前不可用，数据面板已暂停刷新",
                                                 kind.display()
                                             ),
@@ -1018,7 +1053,7 @@ impl Whaler {
                             .border_color(theme::border())
                             .font_family(theme::FONT_MONO)
                             .text_size(px(11.5))
-                            .text_color(rgb(0xFFB3B3))
+                            .text_color(theme::error_text())
                             .child(error),
                     )
                     .child(

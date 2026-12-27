@@ -2,10 +2,12 @@ use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::*;
 use crate::backend::registry::UpdateStatus;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, FontWeight, Rgba, div, px, rgb};
+use gpui::{AnyElement, Context, Div, FontWeight, Rgba, div, px};
 
 fn img_chip(
     id: String,
@@ -40,7 +42,7 @@ fn img_chip(
     } else {
         b = b
             .text_color(theme::muted())
-            .border_color(rgb(0x000000).opacity(0.0))
+            .border_color(gpui::transparent_black())
             .hover(|s| s.bg(theme::surface()).text_color(theme::text()));
     }
     b.child(label).child(
@@ -92,16 +94,16 @@ impl Whaler {
         // Toolbar filters
         let mut chips = div().flex().items_center().gap(px(4.));
         for (f, label, count, color) in [
-            (ImageFilter::All, "全部镜像", all.len(), theme::text()),
+            (ImageFilter::All, t("全部镜像"), all.len(), theme::text()),
             (
                 ImageFilter::UpdatesAvailable,
-                "可更新",
+                t("可更新"),
                 count_available,
                 theme::amber(),
             ),
             (
                 ImageFilter::Dangling,
-                "悬空镜像",
+                t("悬空镜像"),
                 count_dangling,
                 theme::faint(),
             ),
@@ -149,22 +151,26 @@ impl Whaler {
             .count();
         let (radar_title, radar_sub) = if self.updates_scanning {
             (
-                "更新雷达正在扫描".to_string(),
-                "正在并发查询远程仓库的 manifest 摘要，请稍候…".to_string(),
+                t("更新雷达正在扫描").to_string(),
+                t("正在并发查询远程仓库的 manifest 摘要，请稍候…").to_string(),
             )
         } else if total_checked == 0 {
             (
-                "启用镜像更新雷达".to_string(),
-                "对比本地镜像摘要与远程仓库，发现可拉取的新版本；支持 Docker Hub、GHCR、Quay 等标准 Registry。"
+                t("启用镜像更新雷达").to_string(),
+                t("对比本地镜像摘要与远程仓库，发现可拉取的新版本；支持 Docker Hub、GHCR、Quay 等标准 Registry。")
                     .to_string(),
             )
         } else {
             (
-                format!("更新雷达 · {count_available} 个可更新"),
-                format!(
-                    "已检查 {total_checked} 个 · 最新 {up_to_date} · 仅本地 {local_only} · 检查失败 {failed} · {}",
+                tf!("更新雷达 · {} 个可更新", count_available),
+                tf!(
+                    "已检查 {} 个 · 最新 {} · 仅本地 {} · 检查失败 {} · {}",
+                    total_checked,
+                    up_to_date,
+                    local_only,
+                    failed,
                     self.updates_last_scan
-                        .map(|t| format!("{} 完成", relative_from_epoch(t)))
+                        .map(|t| tf!("{} 完成", relative_from_epoch(t)))
                         .unwrap_or_default()
                 ),
             )
@@ -178,7 +184,7 @@ impl Whaler {
             .p(px(13.))
             .px(px(15.))
             .rounded(px(13.))
-            .bg(rgb(0x101C27))
+            .bg(theme::accent_surface())
             .border_1()
             .border_color(theme::border())
             .child(
@@ -236,10 +242,14 @@ impl Whaler {
                     .flex_none()
                     .when(total_checked > 0 || self.updates_scanning, |d| {
                         d.child(
-                            btn_ghost_sm("images-open-updates", Some("chevron-right"), "更新中心")
-                                .on_click(
-                                    cx.listener(|this, _, _, cx| this.navigate(Page::Updates, cx)),
-                                ),
+                            btn_ghost_sm(
+                                "images-open-updates",
+                                Some("chevron-right"),
+                                t("更新中心"),
+                            )
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.navigate(Page::Updates, cx)),
+                            ),
                         )
                     })
                     .child(
@@ -247,9 +257,9 @@ impl Whaler {
                             "images-radar-scan",
                             Some("refresh-cw"),
                             if self.updates_scanning {
-                                "扫描中…"
+                                t("扫描中…")
                             } else {
-                                "检查更新"
+                                t("检查更新")
                             },
                         )
                         .on_click(cx.listener(|this, _, _, cx| this.scan_updates(cx))),
@@ -263,12 +273,12 @@ impl Whaler {
                 .child(empty_state(
                     "layers",
                     theme::blue(),
-                    "还没有本地镜像",
-                    "拉取一个公共镜像，或运行容器时自动从远程仓库下载",
+                    t("还没有本地镜像"),
+                    t("拉取一个公共镜像，或运行容器时自动从远程仓库下载"),
                 ))
                 .child(
                     div().flex().justify_center().pb(px(26.)).child(
-                        btn_primary("empty-pull-image", Some("download"), "拉取第一个镜像")
+                        btn_primary("empty-pull-image", Some("download"), t("拉取第一个镜像"))
                             .on_click(cx.listener(|this, _, _, cx| this.open_pull_modal(None, cx))),
                     ),
                 );
@@ -276,8 +286,8 @@ impl Whaler {
             table = table.child(empty_state(
                 "search",
                 theme::faint(),
-                "没有匹配的镜像",
-                "调整筛选条件或更换搜索关键字后重试",
+                t("没有匹配的镜像"),
+                t("调整筛选条件或更换搜索关键字后重试"),
             ));
         } else {
             table = table.child(
@@ -298,7 +308,7 @@ impl Whaler {
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::faint())
-                            .child("仓库 / 标签"),
+                            .child(t("仓库 / 标签")),
                     )
                     .child(
                         div()
@@ -307,7 +317,7 @@ impl Whaler {
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::faint())
-                            .child("镜像 ID"),
+                            .child(t("镜像 ID")),
                     )
                     .child(
                         div()
@@ -317,7 +327,7 @@ impl Whaler {
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::faint())
-                            .child("大小"),
+                            .child(t("大小")),
                     )
                     .child(
                         div()
@@ -327,7 +337,7 @@ impl Whaler {
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::faint())
-                            .child("创建"),
+                            .child(t("创建")),
                     )
                     .child(
                         div()
@@ -336,7 +346,7 @@ impl Whaler {
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::faint())
-                            .child("更新雷达"),
+                            .child(t("更新雷达")),
                     )
                     .child(
                         div()
@@ -346,7 +356,7 @@ impl Whaler {
                             .text_size(px(10.5))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::faint())
-                            .child("操作"),
+                            .child(t("操作")),
                     ),
             );
             for (i, img) in filtered.iter().enumerate() {
@@ -358,7 +368,7 @@ impl Whaler {
                     .unwrap_or_else(|| img.created.clone());
                 let digest_text = match img.local_digest() {
                     Some(d) => format!("digest {}", short_id(&d)),
-                    None => "没有仓库摘要（本地构建）".into(),
+                    None => t("没有仓库摘要（本地构建）").into(),
                 };
                 let mut meta = div()
                     .flex()
@@ -370,7 +380,7 @@ impl Whaler {
                 if img.containers > 0 {
                     meta = meta
                         .child(dot(theme::faint(), 3.))
-                        .child(format!("{} 个容器使用", img.containers));
+                        .child(tf!("{} 个容器使用", img.containers));
                 }
                 let dangling = img.is_dangling();
                 let open_image_row = img.clone();
@@ -403,7 +413,7 @@ impl Whaler {
                         UpdateStatus::UpToDate => (
                             pill_icon(
                                 "circle-check",
-                                "已是最新",
+                                t("已是最新"),
                                 theme::green(),
                                 theme::green_soft(),
                             ),
@@ -412,20 +422,20 @@ impl Whaler {
                         UpdateStatus::UpdateAvailable => (
                             pill_icon(
                                 "arrow-up-right",
-                                "有可用更新",
+                                t("有可用更新"),
                                 theme::amber(),
                                 theme::amber_soft(),
                             ),
                             Some(r.message.clone()),
                         ),
                         UpdateStatus::LocalOnly => (
-                            pill("仅本地", theme::faint(), theme::surface2()),
+                            pill(t("仅本地"), theme::faint(), theme::surface2()),
                             Some(r.message.clone()),
                         ),
                         UpdateStatus::Error => (
                             pill_icon(
                                 "triangle-alert",
-                                "检查失败",
+                                t("检查失败"),
                                 theme::red(),
                                 theme::red_soft(),
                             ),
@@ -437,14 +447,14 @@ impl Whaler {
                             (
                                 pill_icon(
                                     "loader-circle",
-                                    "检查中",
+                                    t("检查中"),
                                     theme::blue(),
                                     theme::blue_soft(),
                                 ),
                                 None,
                             )
                         } else {
-                            (pill("未检查", theme::faint(), theme::surface2()), None)
+                            (pill(t("未检查"), theme::faint(), theme::surface2()), None)
                         }
                     }
                 };
@@ -470,7 +480,7 @@ impl Whaler {
                             btn_soft_sm(
                                 format!("image-pull-update-{i}"),
                                 Some("download"),
-                                "拉取更新",
+                                t("拉取更新"),
                             )
                             .on_click(cx.listener(
                                 move |this, _, _, cx| {
@@ -539,7 +549,7 @@ impl Whaler {
                                         ))
                                         .when(img.containers > 0, |d| {
                                             d.child(pill(
-                                                format!("{} 容器", img.containers),
+                                                tf!("{} 容器", img.containers),
                                                 theme::faint(),
                                                 theme::surface2(),
                                             ))
@@ -621,11 +631,9 @@ impl Whaler {
                                             let label = remove_label.clone();
                                             this.open_confirm(
                                                 ConfirmModal {
-                                                    title: "删除镜像".into(),
-                                                    message: format!(
-                                                        "确定要删除镜像「{label}」吗？如果仍有容器基于它创建，删除可能会失败；已创建的容器不会被自动删除。"
-                                                    ),
-                                                    confirm_label: "删除镜像".into(),
+                                                    title: t("删除镜像").into(),
+                                                    message: tf!("确定要删除镜像「{}」吗？如果仍有容器基于它创建，删除可能会失败；已创建的容器不会被自动删除。", label),
+                                                    confirm_label: t("删除镜像").into(),
                                                     danger: true,
                                                     action: ConfirmAction::RemoveImage { target, label },
                                                 },
@@ -646,13 +654,15 @@ impl Whaler {
                     .py(px(11.))
                     .text_size(px(11.))
                     .text_color(theme::faint())
-                    .child(format!(
+                    .child(tf!(
                         "共 {} 个镜像 · 总体积约 {} · 当前显示 {} 个",
                         all.len(),
                         format_bytes(total_size),
                         filtered.len()
                     ))
-                    .child("提示：相同镜像 ID 的不同标签共享存储层，体积可能重复计算"),
+                    .child(t(
+                        "提示：相同镜像 ID 的不同标签共享存储层，体积可能重复计算",
+                    )),
             );
         }
 

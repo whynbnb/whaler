@@ -4,7 +4,7 @@ use crate::input::TextInput;
 use crate::theme;
 use gpui::{
     AnyElement, Div, ElementId, Entity, FontWeight, Rgba, SharedString, Stateful, div,
-    linear_color_stop, linear_gradient, prelude::*, px, rgb,
+    linear_color_stop, linear_gradient, prelude::*, px,
 };
 
 pub fn brand_mark(size: f32) -> Div {
@@ -18,13 +18,13 @@ pub fn brand_mark(size: f32) -> Div {
         .bg(linear_gradient(
             135.,
             linear_color_stop(theme::accent(), 0.),
-            linear_color_stop(rgb(0x2BB8F0), 1.),
+            linear_color_stop(theme::brand_end(), 1.),
         ))
-        .text_color(rgb(0x05201A))
+        .text_color(theme::brand_ink())
         .child(
             icon("whale")
                 .size(px(size * 0.68))
-                .text_color(rgb(0x05201A)),
+                .text_color(theme::brand_ink()),
         )
 }
 
@@ -122,7 +122,7 @@ pub fn make_btn(
         BtnKind::Primary => b
             .bg(theme::accent())
             .text_color(theme::accent_ink())
-            .hover(|s| s.bg(rgb(0x67ECCD))),
+            .hover(|s| s.bg(theme::accent_hover())),
         BtnKind::Secondary => b
             .bg(theme::surface2())
             .text_color(theme::text())
@@ -130,21 +130,21 @@ pub fn make_btn(
             .border_color(theme::border())
             .hover(|s| s.bg(theme::surface3()).border_color(theme::border_hi())),
         BtnKind::Ghost => b
-            .bg(rgb(0x000000).opacity(0.0))
+            .bg(gpui::transparent_black())
             .text_color(theme::muted())
             .hover(|s| s.bg(theme::surface2()).text_color(theme::text())),
         BtnKind::Soft => b
             .bg(theme::accent_soft())
             .text_color(theme::accent())
-            .hover(|s| s.bg(rgb(0x3DDCB4).opacity(0.22))),
+            .hover(|s| s.bg(theme::accent_soft_hi())),
         BtnKind::Danger => b
             .bg(theme::red())
-            .text_color(rgb(0x1D070A))
-            .hover(|s| s.bg(rgb(0xFF8585))),
+            .text_color(theme::danger_ink())
+            .hover(|s| s.bg(theme::red_hover())),
         BtnKind::DangerGhost => b
             .bg(theme::red_soft())
             .text_color(theme::red())
-            .hover(|s| s.bg(rgb(0xFF6B6B).opacity(0.24))),
+            .hover(|s| s.bg(theme::red_soft_hi())),
     };
     if let Some(name) = icon_name {
         let fg = match kind {
@@ -152,7 +152,7 @@ pub fn make_btn(
             BtnKind::Secondary => theme::text(),
             BtnKind::Ghost => theme::muted(),
             BtnKind::Soft => theme::accent(),
-            BtnKind::Danger => rgb(0x1D070A),
+            BtnKind::Danger => theme::danger_ink(),
             BtnKind::DangerGhost => theme::red(),
         };
         b = b.child(
@@ -583,7 +583,7 @@ pub fn code_block(text: impl Into<SharedString>, text_size: f32) -> Div {
         .font_family(theme::FONT_MONO)
         .text_size(px(text_size))
         .line_height(px(text_size * 1.55))
-        .text_color(rgb(0xB8CADC))
+        .text_color(theme::code_text())
         .child(text.into())
 }
 

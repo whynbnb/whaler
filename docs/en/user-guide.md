@@ -4,7 +4,7 @@
 
 This guide covers every user-facing feature of Whaler v0.1.0: installation, first launch, each page, every dialog and field, shortcuts, limits, and troubleshooting.
 
-> UI labels in this guide are shown as they appear in the app (Simplified Chinese) with an English gloss. The application UI is currently Simplified Chinese only; see the [roadmap](roadmap.md#5-ui-localization).
+> UI labels in this guide are written as “简体中文 *(English gloss)*”. The app shows the Chinese or English label depending on the interface language (**跟随系统 / 简体中文 / English**); both forms map to the same control. Theme and language are configured in the standalone Settings dialog — see [Settings and configuration](#17-settings-and-configuration) and [Roadmap: themes and language](roadmap.md#5-themes-and-language).
 
 **Contents**
 
@@ -41,7 +41,7 @@ This guide covers every user-facing feature of Whaler v0.1.0: installation, firs
 | Rust | Edition 2024; developed with `rustc 1.103.0-nightly` |
 | Desktop stack (Linux) | X11 or Wayland session, working Vulkan/EGL GPU drivers, and GPUI’s native build dependencies (`libxcb`, `libxkbcommon`, `fontconfig`, `freetype`, etc.). See the [GPUI Get Started guide](https://gpui.rs/get-started). |
 | Engine CLI | `docker` and/or `podman` in `PATH`, with permission to access the engine (socket, rootless Podman, or remote context) |
-| Fonts | A CJK-capable system font for the Chinese UI. Whaler bundles IBM Plex Sans and JetBrains Mono for Latin text; CJK glyphs fall back to the operating system. |
+| Fonts | A CJK-capable system font for the Simplified Chinese UI. Whaler bundles IBM Plex Sans and JetBrains Mono for Latin text; CJK glyphs fall back to the operating system. |
 
 Whaler is a **client**: it does not ship or start a container engine. Docker Desktop, `dockerd`, rootless Podman, or a remote engine reachable through CLI arguments must already work in your terminal.
 
@@ -74,7 +74,7 @@ The first build compiles GPUI and its renderer stack and can take several minute
 ### 2.1 What happens on startup
 
 1. Embedded fonts are registered and the GPUI window opens.
-2. Whaler loads `config.json` (or creates defaults in memory).
+2. Whaler loads `config.json` (or creates defaults in memory), applies the saved interface language (`language`, default: follow system) and resolves the theme (`theme`, default: follow system → dark “Deep Ocean” or light “Morning Mist”).
 3. The active profile is refreshed: Whaler runs `docker info` or `podman info` and, when connected, lists containers, images, volumes, networks, Podman Pods, live resource stats (only if at least one container is running), and disk usage.
 4. A live event stream is started, and recent events from the last 120 minutes are loaded in parallel.
 5. A 300 ms UI ticker begins handling stream polling, toast expiry, and auto-refresh scheduling.
@@ -95,7 +95,7 @@ While the first snapshot is loading, a branded loading screen is shown. If the e
 If `docker info` / `podman info` fails, Whaler shows the raw error (trimmed to a readable length) on an offline card and does not run the remaining list commands for that refresh. From the card you can:
 
 - **重试连接** *(Retry)* — refresh immediately.
-- **打开连接设置** *(Open connection settings)* — jump to Settings.
+- **打开连接设置** *(Open connection settings)* — open the standalone Settings dialog.
 - **切换到其他引擎** *(Switch to another engine)* — available when another enabled profile exists.
 
 The footer of the sidebar and the engine switcher both reflect offline state. Whaler keeps retrying according to the auto-refresh schedule (or every 30 seconds when auto-refresh is off).
@@ -112,22 +112,22 @@ Whaler uses native window decorations and a custom three-layer in-app layout:
 - **Engine switcher:** current profile name, engine kind and version (or offline status), and a chevron. Clicking opens an overlay menu listing every profile with a connection dot for the active one, plus **管理引擎连接…** *(Manage engine connections…)*.
 - **工作区 (Workspace) navigation:** 工作台, 容器, 镜像, 数据卷, 网络, 应用栈, and Pods (only when the active engine is Podman). Badges show running/total containers, image/volume/network counts, Compose project count, and Pod count.
 - **洞察与工具 (Insights & tools):** 资源清理, 安全巡检, 镜像更新, 事件流. Badges show the latest audit grade, the number of available image updates, and a green dot while the event stream is following.
-- **偏好 (Preferences):** 设置.
-- **Footer:** connection status card (green connected, amber connecting, red offline) that opens Settings.
+- **偏好 (Preferences):** 设置 — opens the standalone Settings dialog.
+- **Footer:** connection status card (green connected, amber connecting, red offline) that opens the Settings dialog.
 
 The navigation region scrolls independently on short windows.
 
 ### 3.2 Top bar
 
 - Page title and subtitle; container detail replaces the title with “容器详情” and the container name.
-- Page-specific actions (for example “运行容器”, “拉取镜像”, “检查更新”, “新建数据卷”, “新建网络”, “创建 Pod”, “重新巡检”, “添加连接”).
+- Page-specific actions (for example “运行容器”, “拉取镜像”, “检查更新”, “新建数据卷”, “新建网络”, “创建 Pod”, “重新巡检”). **添加连接** lives in the Settings dialog header.
 - A search/jump button opening the command palette, with the `Ctrl/⌘ + K` hint.
 - Pending task counter (“N 项任务中”) while background tasks run.
 - Refresh button (accent-colored while a refresh is in flight) and the activity-log button (with a dot when activity exists).
 
 ### 3.3 Overlays and ordering
 
-From bottom to top, overlays are: engine switcher menu, right-side drawer, centered modal / command palette, and toasts. Each overlay dims or blocks the workspace beneath it; clicking outside a panel (or pressing `Esc` where focus allows) closes it.
+From bottom to top, overlays are: engine switcher menu, right-side drawer, the standalone Settings dialog, centered modal / command palette, and toasts. Each overlay dims or blocks the workspace beneath it; clicking outside a panel (or pressing `Esc` where focus allows) closes it. Modals opened from Settings (add connection, run container/new template) stack above the Settings dialog and return to it when closed.
 
 ---
 
@@ -152,7 +152,7 @@ Click the engine switcher to open the profile menu. Selecting the active profile
 
 ### 4.3 Adding an engine connection
 
-Open **添加连接** *(Add connection)* from Settings, or **添加引擎连接…** from the command palette. The modal contains:
+Open **添加连接** *(Add connection)* in the Settings dialog header, click the add-connection card in **设置 → 引擎连接**, or run **添加引擎连接** from the command palette. The modal contains:
 
 | Field | Required | Default / notes |
 | --- | --- | --- |
@@ -171,7 +171,7 @@ On submit the profile is created with a timestamp-based id (`docker-…` or `pod
 
 ### 4.4 Managing connections
 
-In **设置 → 引擎连接** *(Settings → Engine connections)* each profile appears as a card showing its kind, name, id, enabled state, and the effective binary plus arguments (or “无额外参数”). Actions:
+In the Settings dialog, **设置 → 引擎连接** *(Settings → Engine connections)* shows each profile as a card with its kind, name, id, enabled state, and the effective binary plus arguments (or “无额外参数”). Actions:
 
 - **设为当前** *(Make active)* — available for non-active profiles; performs a full switch.
 - **删除** *(Delete)* — removes the profile. Deleting the active profile switches to the first remaining profile. Deleting the last profile is rejected with a toast: “至少需要保留一个引擎连接”.
@@ -236,7 +236,7 @@ Displays 12 fields in a two-column grid (version, OS, architecture, CPU/memory, 
 
 - Shows up to **four presets** in configuration order.
 - The play button opens the Run container modal prefilled from the preset; nothing starts until you confirm.
-- **管理** opens Settings. When all presets are deleted, a hint explains how to save one from the run form.
+- **管理** opens the Settings dialog. When all presets are deleted, a hint explains how to save one from the run form.
 
 ### 5.7 Recent events
 
@@ -255,7 +255,7 @@ The Containers page (“容器”) is the operational core of Whaler.
 **Toolbar**
 
 - Filter chips with counts: 全部 *(All)*, 运行中 *(Running — `running` or `restarting`)*, 已停止 *(Stopped — `exited` or `created`)*, 需关注 *(Needs attention — `paused`, `restarting`, `dead`, or health `unhealthy`/`starting`)*.
-- Search box: case-insensitive, whitespace-separated terms must all match across name, id, image, port summary, state and its Chinese label, Compose project, and Compose service. Search and the active filter combine with AND.
+- Search box: case-insensitive, whitespace-separated terms must all match across name, id, image, port summary, state and its localized label, Compose project, and Compose service. Search and the active filter combine with AND.
 
 **Table columns**
 
@@ -595,13 +595,13 @@ Both features have dedicated deep-dive documentation:
 Open with `Ctrl/⌘ + K`, the top-bar search button, or the palette entry points. Pressing the shortcut again closes it.
 
 - The input filters commands live. Every whitespace-separated term must appear in the title, subtitle, category, or command id (case-insensitive).
-- With an empty query, the first **8 commands** are shown (run container, pull image, security audit, refresh, toggle events, switch engine when multiple profiles exist, add connection, then page commands). Typing searches the full command list.
+- With an empty query, the first **8 commands** are shown (run container, pull image, security audit, refresh, toggle events, switch engine when multiple profiles exist, add connection, then Settings). Typing searches the full command list.
 - `↑` / `↓` wrap through results, `Enter` executes the highlighted command, `Esc` or clicking outside closes the palette. Clicking a row also executes it.
 - Available commands:
   - **操作 / Actions:** 运行容器, 拉取镜像, 刷新当前引擎, 暂停 / 恢复事件流, 切换引擎 (when more than one profile exists), 新建数据卷, 新建网络, 创建 Pod (Podman only), 清除当前筛选.
   - **洞察 / Insights:** 安全巡检, 检查镜像更新, 打开活动日志.
-  - **设置 / Settings:** 添加引擎连接.
-  - **跳转 / Navigate:** every page (工作台, 容器, 镜像, 数据卷, 网络, 应用栈, Pods, 资源清理, 安全巡检, 镜像更新, 事件流, 设置), including Pods even on Docker.
+  - **设置 / Settings:** 设置 (opens the Settings dialog) and 添加引擎连接.
+  - **跳转 / Navigate:** every page (工作台, 容器, 镜像, 数据卷, 网络, 应用栈, Pods, 资源清理, 安全巡检, 镜像更新, 事件流), including Pods even on Docker.
 - Executing a navigation command follows normal navigation rules: it clears the page search box and closes drawers and the container detail view; filter chips keep their current value.
 
 ---
@@ -614,7 +614,7 @@ Open with `Ctrl/⌘ + K`, the top-bar search button, or the palette entry points
 - Each mutating task adds an entry when it finishes: local time, title, status dot (green/red), and the result or error text. Up to 150 entries are retained; the drawer shows the newest 80.
 - Recorded operations include container actions and bulk actions, container create/delete/rename, image pull/tag/delete, single/bulk update pulls, volume/network/Pod create and delete, prune runs.
 - Read-only actions (refresh, list loading, audit, update scans, log/terminal commands) are not recorded.
-- The log is in-memory only; it is cleared on exit and can be cleared manually from the drawer footer. The drawer shows an empty state before any task completes.
+- Entries are recorded in the interface language active when the task completed; switching language later does not rewrite existing entries. The log is in-memory only; it is cleared on exit and can be cleared manually from the drawer footer. The drawer shows an empty state before any task completes.
 
 ### 16.2 Toasts
 
@@ -635,12 +635,27 @@ Open with `Ctrl/⌘ + K`, the top-bar search button, or the palette entry points
 
 ## 17. Settings and configuration
 
-### 17.1 Settings page
+### 17.1 Settings dialog
 
+Settings is not a sidebar page; it opens as a standalone popup dialog over the current page. Open it from:
+
+- Sidebar **偏好 → 设置** *(Preferences → Settings)*.
+- The sidebar footer connection card.
+- Engine switcher menu → **管理引擎连接…** *(Manage engine connections…)*.
+- The offline card → **打开连接设置** *(Open connection settings)*.
+- Command palette → **设置** *(Settings)*.
+
+The dialog has a header with **添加连接** *(Add connection)* and a close button, a scrollable body, and a footer with **完成** *(Done)*. `Esc`, the close button, or clicking the dimmed backdrop dismisses it. Modal forms launched from Settings (add connection, run container/new template) stack above it and return to Settings when closed.
+
+Sections:
+
+- **外观与语言 (Appearance & language)** — two segmented controls:
+  - **界面主题 (Interface theme):** 跟随系统 *(Follow system)*, 深色 *(Dark — Deep Ocean)*, 浅色 *(Light — Morning Mist)*. A palette swatch strip previews the active palette and the row shows the resolved variant. Switching applies immediately, updates window chrome where supported (for example the macOS titlebar), persists `theme`, and in Follow system mode reacts live to OS appearance changes.
+  - **界面语言 (Interface language):** 跟随系统 *(Follow system)*, 简体中文 *(Simplified Chinese)*, **English**. The row shows the active language and the detected system language. `system` resolves to Chinese when the OS locale starts with `zh`, otherwise English. Switching applies immediately, persists `language`, updates persistent input placeholders, refreshes the snapshot, re-runs an existing security audit, and re-scans an existing update radar so generated messages use the new language. Already-recorded activity entries keep the language they were recorded in.
 - **引擎连接** — profile cards and the add-connection card; see [section 4](#4-engines-and-connections).
-- **刷新与界面** — auto-refresh chips (2 秒, 5 秒, 10 秒, 30 秒, 手动刷新), fixed theme information (“深海夜色 / Deep Ocean”), and a shortcut reference. The theme cannot be changed in v0.1.0.
-- **快速启动模板** — full list of presets with built-in/custom pill, image/description line, **使用** (opens the prefilled run modal), and delete. **新建模板** opens a blank run modal (templates are created by checking “保存为启动模板” in that modal). Deleting built-in presets is permanent until the config is reset; there is no dedicated “restore built-in presets” action.
-- **关于与数据** — version, tech pills, configuration path with **复制路径**, and a privacy note.
+- **刷新与快捷键** — auto-refresh chips (2 秒, 5 秒, 10 秒, 30 秒, 手动刷新) and the shortcut reference.
+- **快速启动模板** — full list of presets with built-in/custom pill, image/description line, **使用** (opens the prefilled run modal), and delete. **新建模板** opens a blank run modal (templates are created by checking “保存为启动模板” in that modal). Built-in preset names and descriptions are displayed in the active UI language; custom presets keep the text you entered. Deleting built-in presets is permanent until the config is reset; there is no dedicated “restore built-in presets” action.
+- **关于与数据** — version, tech pills, configuration path with **复制路径**, and a privacy note. Changes are saved immediately; the footer **完成** button only closes the dialog.
 
 ### 17.2 Configuration file
 
@@ -668,15 +683,18 @@ Location: `config_dir()/whaler/config.json` — on Linux `~/.config/whaler/confi
   ],
   "active_profile": "docker-local",
   "refresh_secs": 5,
+  "theme": "system",
+  "language": "system",
   "presets": []
 }
 ```
 
-- `presets` normally contains the four built-in presets plus any user presets; `[]` above is only a minimal shape example. Each preset stores `id`, `name`, `description`, `spec` (the full `RunSpec`), and `builtin`.
+- `theme` accepts `system` (default), `dark`, or `light`; `language` accepts `system` (default), `zh`, or `en`. Both fields are optional in older files and default to `system` when missing.
+- `presets` normally contains the four built-in presets plus any user presets; `[]` above is only a minimal shape example. Each preset stores `id`, `name`, `description`, `spec` (the full `RunSpec`), and `builtin`. Built-in preset names/descriptions are stored in their canonical Chinese form and translated for display when English is active; custom presets keep the text you entered.
 - `enabled` exists in the schema and defaults to `true`; the v0.1.0 UI does not expose toggling it.
-- On load, Whaler repairs missing defaults: an empty profile list is replaced with the two local profiles, empty binary values fall back to `docker`/`podman`, a missing active id falls back to the first enabled profile, and `refresh_secs` values other than `0` or `2..=120` are reset to 5.
+- On load, Whaler repairs missing defaults: an empty profile list is replaced with the two local profiles, empty binary values fall back to `docker`/`podman`, a missing active id falls back to the first enabled profile, `refresh_secs` values other than `0` or `2..=120` are reset to 5, and missing `theme`/`language` fields default to `system`. Unknown values for `theme`/`language` fail JSON parsing like any other invalid config.
 - Invalid JSON is copied to `config.invalid.json` in the same directory and defaults are used.
-- The file is written pretty-printed whenever connections, refresh interval, or presets change.
+- The file is written pretty-printed whenever connections, refresh interval, presets, theme, or language change.
 
 ### 17.3 Built-in launch presets
 
@@ -687,7 +705,7 @@ Location: `config_dir()/whaler/config.json` — on Linux `~/.config/whaler/confi
 | Redis 7 | `redis:7-alpine` | `6379:6379` | — | — | `unless-stopped` |
 | Uptime Kuma | `louislam/uptime-kuma:1` | `3001:3001` | — | `whaler-uptime-kuma:/app/data` | `unless-stopped` |
 
-The template names and descriptions are stored in the user’s config. The PostgreSQL password `whaler` is a placeholder for local testing and should be changed before any real use.
+The template names and descriptions are stored in the user’s config; in English mode the built-in names/descriptions are displayed with their English labels. The PostgreSQL password `whaler` is a placeholder for local testing and should be changed before any real use.
 
 ---
 
@@ -731,6 +749,8 @@ Both `cmd-*` and `ctrl-*` bindings are registered for editing and global shortcu
 | Cleanup | Sequential prune commands; no background progress; estimate from disk-usage data |
 | Window | Default 1520×960; minimum 1320×800 |
 | Config refresh interval | `0` or `2..=120`; other values sanitized to 5 |
+| Themes | 跟随系统 / 深色（深海夜色） / 浅色（晨雾）; applied immediately; persisted as `theme` |
+| Languages | 跟随系统 / 简体中文 / English; applied immediately; persisted as `language`; existing activity entries keep their recorded language |
 
 ---
 
@@ -738,7 +758,10 @@ Both `cmd-*` and `ctrl-*` bindings are registered for editing and global shortcu
 
 ### The app opens but icons look plain or text is hard to read
 - CJK glyphs use a system fallback font. Install a CJK font (for example Noto Sans CJK) if Chinese characters render as boxes or look inconsistent. Bundled Latin fonts are IBM Plex Sans and JetBrains Mono.
-- The theme is intentionally low-contrast in places; v0.1.0 has no light theme.
+- Whaler ships dark “Deep Ocean” and light “Morning Mist” palettes plus **Follow system**. Switch in the Settings dialog; if system-following picks an unexpected variant, select Dark or Light explicitly.
+
+### The UI is in the wrong language
+- Open the Settings dialog (sidebar **偏好 → 设置**) and choose **简体中文**, **English**, or **跟随系统**. The UI updates immediately without restarting; generated audit findings and update-radar results are refreshed in the new language. Existing activity-log entries keep the language they were recorded in.
 
 ### The engine shows as offline
 - Docker: ensure the daemon/Desktop is running and your user can access the socket. Try `docker info` in the same terminal/environment in which Whaler runs. For remote engines, add `--context <name>` or `--host <url>` in the connection’s global arguments.

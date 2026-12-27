@@ -2,6 +2,8 @@ use crate::app::*;
 use crate::assets::icon;
 use crate::backend::engine;
 use crate::backend::models::{EngineKind, Pod, Profile, short_id};
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
@@ -20,13 +22,13 @@ fn pod_color(status: &str) -> gpui::Rgba {
 
 fn pod_state(status: &str) -> (&'static str, &'static str) {
     match status.to_ascii_lowercase().as_str() {
-        "running" => ("running", "运行中"),
-        "degraded" => ("paused", "降级"),
-        "created" => ("created", "已创建"),
-        "exited" | "stopped" => ("exited", "已停止"),
-        "error" | "dead" => ("dead", "异常"),
-        "paused" => ("paused", "已暂停"),
-        _ => ("exited", "未知"),
+        "running" => ("running", t("运行中")),
+        "degraded" => ("paused", t("降级")),
+        "created" => ("created", t("已创建")),
+        "exited" | "stopped" => ("exited", t("已停止")),
+        "error" | "dead" => ("dead", t("异常")),
+        "paused" => ("paused", t("已暂停")),
+        _ => ("exited", t("未知")),
     }
 }
 
@@ -47,7 +49,7 @@ impl Whaler {
             let mut actions = div().flex().items_center().gap(px(8.));
             if let Some(pm) = podman_profile {
                 let pid = pm.id.clone();
-                let label = format!("切换到 {}", pm.name);
+                let label = tf!("切换到 {}", pm.name);
                 actions = actions.child(
                     btn_primary("pods-switch-podman", Some("zap"), label).on_click(
                         cx.listener(move |this, _, _, cx| this.switch_profile(pid.clone(), cx)),
@@ -55,24 +57,24 @@ impl Whaler {
                 );
             }
             actions = actions.child(
-                btn_secondary("pods-add-podman", Some("plus"), "添加 Podman 连接")
+                btn_secondary("pods-add-podman", Some("plus"), t("添加 Podman 连接"))
                     .on_click(cx.listener(|this, _, _, cx| this.open_add_profile_modal(cx))),
             );
             let feature_rows = [
                 (
                     "component",
-                    "共享命名空间",
-                    "Pod 内的容器共享网络（可选 IPC / PID / UTS），通过 localhost 直接互访",
+                    t("共享命名空间"),
+                    t("Pod 内的容器共享网络（可选 IPC / PID / UTS），通过 localhost 直接互访"),
                 ),
                 (
                     "network",
-                    "统一发布端口",
-                    "端口在 Pod 级别发布，由内部容器共同使用，避免端口冲突",
+                    t("统一发布端口"),
+                    t("端口在 Pod 级别发布，由内部容器共同使用，避免端口冲突"),
                 ),
                 (
                     "boxes",
-                    "基础设施容器",
-                    "Podman 自动维护 infra 容器来持有命名空间，业务容器可独立启停",
+                    t("基础设施容器"),
+                    t("Podman 自动维护 infra 容器来持有命名空间，业务容器可独立启停"),
                 ),
             ];
             let mut features = div().flex().flex_col().gap(px(10.)).w_full().mt(px(8.));
@@ -150,7 +152,7 @@ impl Whaler {
                                         .text_size(px(18.))
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme::text())
-                                        .child("Pod 是 Podman 的原生能力"),
+                                        .child(t("Pod 是 Podman 的原生能力")),
                                 )
                                 .child(
                                     div()
@@ -159,11 +161,7 @@ impl Whaler {
                                         .line_height(px(20.))
                                         .text_color(theme::muted())
                                         .text_center()
-                                        .child(format!(
-                                            "当前连接「{}」是 {} 引擎。Docker 没有 Pod 概念；切换到 Podman 即可在这里创建、启停与管理 Pod。",
-                                            profile.name,
-                                            profile.kind.display()
-                                        )),
+                                        .child(tf!("当前连接「{}」是 {} 引擎。Docker 没有 Pod 概念；切换到 Podman 即可在这里创建、启停与管理 Pod。", profile.name, profile.kind.display())),
                                 )
                                 .child(features)
                                 .child(div().mt(px(12.)).child(actions)),
@@ -211,14 +209,10 @@ impl Whaler {
                     .gap(px(8.))
                     .text_size(px(12.5))
                     .text_color(theme::muted())
-                    .child(format!(
-                        "共 {} 个 Pod · {} 个运行中",
-                        all.len(),
-                        running_pods
-                    ))
+                    .child(tf!("共 {} 个 Pod · {} 个运行中", all.len(), running_pods))
                     .when(!q.is_empty(), |d| {
                         d.child(pill(
-                            format!("筛选出 {} 个", filtered.len()),
+                            tf!("筛选出 {} 个", filtered.len()),
                             theme::accent(),
                             theme::accent_soft(),
                         ))
@@ -235,11 +229,11 @@ impl Whaler {
                 .child(empty_state(
                     "component",
                     theme::purple(),
-                    "还没有 Pod",
-                    "Pod 是一组共享网络与命名空间的容器，适合把紧密协作的服务（如 Web + Sidecar）作为一个单元部署",
+                    t("还没有 Pod"),
+                    t("Pod 是一组共享网络与命名空间的容器，适合把紧密协作的服务（如 Web + Sidecar）作为一个单元部署"),
                 ))
                 .child(
-                    btn_primary("empty-create-pod", Some("plus"), "创建第一个 Pod")
+                    btn_primary("empty-create-pod", Some("plus"), t("创建第一个 Pod"))
                         .on_click(cx.listener(|this, _, _, cx| this.open_create_pod_modal(cx))),
                 )
                 .into_any_element()
@@ -248,8 +242,8 @@ impl Whaler {
                 .child(empty_state(
                     "search",
                     theme::faint(),
-                    "没有匹配的 Pod",
-                    "尝试更换搜索关键字，或清空筛选条件",
+                    t("没有匹配的 Pod"),
+                    t("尝试更换搜索关键字，或清空筛选条件"),
                 ))
                 .into_any_element()
         } else {
@@ -275,7 +269,7 @@ impl Whaler {
                             .py(px(4.))
                             .text_size(px(11.5))
                             .text_color(theme::faint())
-                            .child("Pod 中还没有业务容器"),
+                            .child(t("Pod 中还没有业务容器")),
                     );
                 } else {
                     for c in &p.containers {
@@ -329,7 +323,7 @@ impl Whaler {
                 }
 
                 let toggle_title = format!("{} Pod {}", engine::verb_label(toggle_verb), p.name);
-                let restart_title = format!("重启 Pod {}", p.name);
+                let restart_title = tf!("重启 Pod {}", p.name);
                 grid = grid.child(
                     card_pad()
                         .id(format!("pod-card-{i}"))
@@ -384,11 +378,7 @@ impl Whaler {
                                                 .text_size(px(10.5))
                                                 .text_color(theme::faint())
                                                 .truncate()
-                                                .child(format!(
-                                                    "{} · 创建于 {}",
-                                                    p.short_id(),
-                                                    if p.created.is_empty() { "—" } else { &p.created }
-                                                )),
+                                                .child(tf!("{} · 创建于 {}", p.short_id(), if p.created.is_empty() { "—" } else { &p.created })),
                                         ),
                                 )
                                 .child(
@@ -433,9 +423,9 @@ impl Whaler {
                                                     let name = pname_del.clone();
                                                     this.open_confirm(
                                                         ConfirmModal {
-                                                            title: "删除 Pod".into(),
-                                                            message: format!("确定要强制删除 Pod「{name}」及其中的所有容器吗？未持久化的数据将丢失。"),
-                                                            confirm_label: "删除 Pod".into(),
+                                                            title: t("删除 Pod").into(),
+                                                            message: tf!("确定要强制删除 Pod「{}」及其中的所有容器吗？未持久化的数据将丢失。", name),
+                                                            confirm_label: t("删除 Pod").into(),
                                                             danger: true,
                                                             action: ConfirmAction::RemovePod { name },
                                                         },
@@ -457,7 +447,7 @@ impl Whaler {
                                         )
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme::faint())
-                                        .child(format!("包含容器 ({})", p.containers.len())),
+                                        .child(tf!("包含容器 ({})", p.containers.len())),
                                 )
                                 .child(containers_col),
                         )
@@ -470,7 +460,7 @@ impl Whaler {
                                     div()
                                         .text_size(px(10.5))
                                         .text_color(theme::faint())
-                                        .child("网络"),
+                                        .child(t("网络")),
                                 )
                                 .child(nets),
                         )
@@ -482,7 +472,7 @@ impl Whaler {
                                 .text_size(px(10.5))
                                 .text_color(theme::faint())
                                 .child(icon("server").size(px(12.)))
-                                .child("Infra 容器")
+                                .child(t("Infra 容器"))
                                 .child(
                                     div()
                                         .font_family(theme::FONT_MONO)
@@ -498,11 +488,9 @@ impl Whaler {
                 .gap(px(12.))
                 .w_full()
                 .child(grid)
-                .child(
-                    div().text_size(px(11.)).text_color(theme::faint()).child(
-                        "Pod 由 Podman 管理；点击「创建 Pod」可设置发布端口与共享命名空间。",
-                    ),
-                )
+                .child(div().text_size(px(11.)).text_color(theme::faint()).child(t(
+                    "Pod 由 Podman 管理；点击「创建 Pod」可设置发布端口与共享命名空间。",
+                )))
                 .into_any_element()
         };
 

@@ -1,10 +1,12 @@
 use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::*;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Div, FontWeight, Rgba, div, px, rgb};
+use gpui::{AnyElement, Context, Div, FontWeight, Rgba, div, px};
 
 fn th(label: &'static str) -> Div {
     div()
@@ -74,9 +76,9 @@ fn filter_chip(
             .border_color(theme::border_hi());
     } else {
         b = b
-            .bg(rgb(0x000000).opacity(0.0))
+            .bg(gpui::transparent_black())
             .text_color(theme::muted())
-            .border_color(rgb(0x000000).opacity(0.0))
+            .border_color(gpui::transparent_black())
             .hover(|s| s.bg(theme::surface()).text_color(theme::text()));
     }
     b.child(label).child(
@@ -121,10 +123,20 @@ impl Whaler {
 
         // ── Toolbar ──
         let filters = [
-            (ContainerFilter::All, "全部", all.len(), theme::text()),
-            (ContainerFilter::Running, "运行中", running, theme::green()),
-            (ContainerFilter::Stopped, "已停止", stopped, theme::faint()),
-            (ContainerFilter::Issues, "需关注", issues, theme::amber()),
+            (ContainerFilter::All, t("全部"), all.len(), theme::text()),
+            (
+                ContainerFilter::Running,
+                t("运行中"),
+                running,
+                theme::green(),
+            ),
+            (
+                ContainerFilter::Stopped,
+                t("已停止"),
+                stopped,
+                theme::faint(),
+            ),
+            (ContainerFilter::Issues, t("需关注"), issues, theme::amber()),
         ];
         let mut chips = div().flex().items_center().gap(px(4.));
         for (f, label, count, color) in filters {
@@ -170,9 +182,9 @@ impl Whaler {
                     .px(px(14.))
                     .py(px(9.))
                     .rounded(px(12.))
-                    .bg(rgb(0x10262A))
+                    .bg(theme::nav_active_bg())
                     .border_1()
-                    .border_color(rgb(0x1E3F43))
+                    .border_color(theme::nav_active_border())
                     .child(
                         div()
                             .flex()
@@ -185,9 +197,9 @@ impl Whaler {
                                     .text_size(px(12.5))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(theme::text())
-                                    .child(format!("已选择 {} 个容器", sel_ids.len())),
+                                    .child(tf!("已选择 {} 个容器", sel_ids.len())),
                             )
-                            .child(btn_ghost_sm("bulk-clear", None, "取消选择").on_click(
+                            .child(btn_ghost_sm("bulk-clear", None, t("取消选择")).on_click(
                                 cx.listener(|this, _, _, cx| {
                                     this.selected_containers.clear();
                                     cx.notify();
@@ -199,20 +211,20 @@ impl Whaler {
                             .flex()
                             .items_center()
                             .gap(px(7.))
-                            .child(btn_soft_sm("bulk-start", Some("play"), "启动").on_click(
+                            .child(btn_soft_sm("bulk-start", Some("play"), t("启动")).on_click(
                                 cx.listener(move |this, _, _, cx| {
                                     this.do_bulk_action(ids_start.clone(), "start", false, cx);
                                 }),
                             ))
                             .child(
-                                btn_secondary_sm("bulk-stop", Some("square"), "停止").on_click(
+                                btn_secondary_sm("bulk-stop", Some("square"), t("停止")).on_click(
                                     cx.listener(move |this, _, _, cx| {
                                         this.do_bulk_action(ids_stop.clone(), "stop", false, cx);
                                     }),
                                 ),
                             )
                             .child(
-                                btn_secondary_sm("bulk-restart", Some("rotate-cw"), "重启")
+                                btn_secondary_sm("bulk-restart", Some("rotate-cw"), t("重启"))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.do_bulk_action(
                                             ids_restart.clone(),
@@ -223,7 +235,7 @@ impl Whaler {
                                     })),
                             )
                             .child(
-                                btn_danger_ghost_sm("bulk-delete", Some("trash-2"), "删除")
+                                btn_danger_ghost_sm("bulk-delete", Some("trash-2"), t("删除"))
                                     .on_click(
                                         cx.listener(|this, _, _, cx| this.ask_remove_selected(cx)),
                                     ),
@@ -245,11 +257,11 @@ impl Whaler {
                     .child(empty_state(
                         "container",
                         theme::blue(),
-                        "还没有容器",
-                        "点击「运行容器」从镜像创建第一个容器，或使用启动模板一键部署常见服务",
+                        t("还没有容器"),
+                        t("点击「运行容器」从镜像创建第一个容器，或使用启动模板一键部署常见服务"),
                     ))
                     .child(
-                        btn_primary("empty-run-container", Some("rocket"), "运行第一个容器")
+                        btn_primary("empty-run-container", Some("rocket"), t("运行第一个容器"))
                             .on_click(cx.listener(|this, _, _, cx| this.open_run_modal(None, cx))),
                     ),
             );
@@ -257,17 +269,18 @@ impl Whaler {
             table = table.child(empty_state(
                 "search",
                 theme::faint(),
-                "没有匹配的容器",
-                "尝试更换筛选条件，或清空搜索关键字重新查看",
+                t("没有匹配的容器"),
+                t("尝试更换筛选条件，或清空搜索关键字重新查看"),
             ));
-            table = table.child(div().flex().justify_center().pb(px(28.)).child(
-                btn_secondary("containers-reset-filter", Some("rotate-ccw"), "重置筛选").on_click(
-                    cx.listener(|this, _, _, cx| {
-                        this.container_filter = ContainerFilter::All;
-                        this.clear_query(cx);
-                    }),
+            table = table.child(
+                div().flex().justify_center().pb(px(28.)).child(
+                    btn_secondary("containers-reset-filter", Some("rotate-ccw"), t("重置筛选"))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.container_filter = ContainerFilter::All;
+                            this.clear_query(cx);
+                        })),
                 ),
-            ));
+            );
         } else {
             // header
             table = table.child(
@@ -285,14 +298,32 @@ impl Whaler {
                             cx.listener(|this, _, _, cx| this.toggle_select_all_visible(cx)),
                         ),
                     ))
-                    .child(div().flex_1().min_w(px(170.)).child(th("容器 / ID")))
-                    .child(div().flex_1().min_w(px(130.)).child(th("镜像 / 状态")))
-                    .child(div().w(px(92.)).flex_none().child(th("状态")))
-                    .child(div().w(px(146.)).flex_none().child(th("端口")))
+                    .child(div().flex_1().min_w(px(170.)).child(th(t("容器 / ID"))))
+                    .child(div().flex_1().min_w(px(130.)).child(th(t("镜像 / 状态"))))
+                    .child(div().w(px(92.)).flex_none().child(th(t("状态"))))
+                    .child(div().w(px(146.)).flex_none().child(th(t("端口"))))
                     .child(div().w(px(56.)).flex_none().text_right().child(th("CPU")))
-                    .child(div().w(px(72.)).flex_none().text_right().child(th("内存")))
-                    .child(div().w(px(80.)).flex_none().text_right().child(th("创建")))
-                    .child(div().w(px(152.)).flex_none().text_right().child(th("操作"))),
+                    .child(
+                        div()
+                            .w(px(72.))
+                            .flex_none()
+                            .text_right()
+                            .child(th(t("内存"))),
+                    )
+                    .child(
+                        div()
+                            .w(px(80.))
+                            .flex_none()
+                            .text_right()
+                            .child(th(t("创建"))),
+                    )
+                    .child(
+                        div()
+                            .w(px(152.))
+                            .flex_none()
+                            .text_right()
+                            .child(th(t("操作"))),
+                    ),
             );
 
             for (i, c) in filtered.iter().enumerate() {
@@ -318,9 +349,9 @@ impl Whaler {
                     .map(relative_from_epoch)
                     .unwrap_or_else(|| c.created.clone());
                 let selected_bg = if selected {
-                    rgb(0x0E2529)
+                    theme::accent_surface()
                 } else {
-                    rgb(0x000000).opacity(0.0)
+                    theme::accent_surface().opacity(0.0)
                 };
                 let project = c.project().map(|p| p.to_string());
                 let service = c.service().map(|p| p.to_string());
@@ -606,13 +637,13 @@ impl Whaler {
                     .py(px(11.))
                     .text_size(px(11.))
                     .text_color(theme::faint())
-                    .child(format!(
+                    .child(tf!(
                         "共 {} 个容器 · 运行中 {} · 当前显示 {} 个",
                         all.len(),
                         running,
                         filtered.len()
                     ))
-                    .child("点击任意行查看详情、日志与容器内终端"),
+                    .child(t("点击任意行查看详情、日志与容器内终端")),
             );
         }
 

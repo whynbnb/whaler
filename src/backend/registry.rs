@@ -1,4 +1,6 @@
 use super::models::Image;
+use crate::i18n::t;
+use crate::tf;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -109,10 +111,10 @@ pub enum UpdateStatus {
 impl UpdateStatus {
     pub fn label(&self) -> &'static str {
         match self {
-            UpdateStatus::UpToDate => "已是最新",
-            UpdateStatus::UpdateAvailable => "有可用更新",
-            UpdateStatus::LocalOnly => "仅本地",
-            UpdateStatus::Error => "检查失败",
+            UpdateStatus::UpToDate => t("已是最新"),
+            UpdateStatus::UpdateAvailable => t("有可用更新"),
+            UpdateStatus::LocalOnly => t("仅本地"),
+            UpdateStatus::Error => t("检查失败"),
         }
     }
 }
@@ -142,16 +144,16 @@ pub fn check_image_update(image: &Image) -> UpdateResult {
         checked_at: now,
     };
     if image.is_dangling() {
-        result.message = "悬空镜像，没有可比较的远程标签".into();
+        result.message = t("悬空镜像，没有可比较的远程标签").into();
         return result;
     }
     let Some(parsed) = parse_image_ref(&image.repo, &image.tag) else {
-        result.message = "无法解析镜像引用".into();
+        result.message = t("无法解析镜像引用").into();
         result.status = UpdateStatus::Error;
         return result;
     };
     if local_digest.is_empty() {
-        result.message = "本地镜像没有仓库摘要，可能是本地构建产物".into();
+        result.message = t("本地镜像没有仓库摘要，可能是本地构建产物").into();
         return result;
     }
     match fetch_remote_digest(&parsed) {
@@ -159,10 +161,10 @@ pub fn check_image_update(image: &Image) -> UpdateResult {
             result.remote_digest = Some(remote.clone());
             if remote.eq_ignore_ascii_case(&local_digest) {
                 result.status = UpdateStatus::UpToDate;
-                result.message = "本地摘要与远程仓库一致".into();
+                result.message = t("本地摘要与远程仓库一致").into();
             } else {
                 result.status = UpdateStatus::UpdateAvailable;
-                result.message = "远程仓库摘要已变化，建议拉取最新镜像".into();
+                result.message = t("远程仓库摘要已变化，建议拉取最新镜像").into();
             }
         }
         Err(e) => {
@@ -246,7 +248,7 @@ pub fn fetch_remote_digest(r: &ImageRef) -> Result<String, String> {
         .header("Accept", ACCEPT_MANIFEST)
         .header("User-Agent", "Whaler/0.1 (container cockpit)")
         .call()
-        .map_err(|e| format!("网络错误：{}", short_error(&e.to_string())))?;
+        .map_err(|e| tf!("网络错误：{}", short_error(&e.to_string())))?;
     let mut status = resp.status().as_u16();
 
     if status == 401 {
@@ -263,7 +265,7 @@ pub fn fetch_remote_digest(r: &ImageRef) -> Result<String, String> {
             .header("User-Agent", "Whaler/0.1 (container cockpit)")
             .header("Authorization", format!("Bearer {token}"))
             .call()
-            .map_err(|e| format!("网络错误：{}", short_error(&e.to_string())))?;
+            .map_err(|e| tf!("网络错误：{}", short_error(&e.to_string())))?;
         status = resp.status().as_u16();
     }
 
@@ -278,15 +280,15 @@ pub fn fetch_remote_digest(r: &ImageRef) -> Result<String, String> {
                 return Ok(digest);
             }
         }
-        return Err("远程仓库响应缺少 Docker-Content-Digest 摘要".into());
+        return Err(t("远程仓库响应缺少 Docker-Content-Digest 摘要").into());
     }
 
     let reason = match status {
-        401 | 403 => "未授权（私有仓库需要先登录）".to_string(),
-        404 => format!("远程仓库不存在 {}:{}", r.repository, r.tag),
-        429 => "触发仓库速率限制，请稍后重试".to_string(),
-        500..=599 => format!("远程仓库暂时不可用（HTTP {status}）"),
-        _ => format!("远程仓库返回 HTTP {status}"),
+        401 | 403 => t("未授权（私有仓库需要先登录）").to_string(),
+        404 => tf!("远程仓库不存在 {}:{}", r.repository, r.tag),
+        429 => t("触发仓库速率限制，请稍后重试").to_string(),
+        500..=599 => tf!("远程仓库暂时不可用（HTTP {}）", status),
+        _ => tf!("远程仓库返回 HTTP {}", status),
     };
     Err(reason)
 }
@@ -295,16 +297,16 @@ fn short_error(s: &str) -> String {
     let line = s.lines().next().unwrap_or(s);
     let lower = line.to_lowercase();
     if lower.contains("timeout") || lower.contains("timed out") {
-        return "连接超时，当前网络无法访问该镜像仓库".to_string();
+        return t("连接超时，当前网络无法访问该镜像仓库").to_string();
     }
     if lower.contains("dns")
         || lower.contains("name or service not known")
         || lower.contains("failed to lookup")
     {
-        return "域名解析失败，请检查网络或 DNS 设置".to_string();
+        return t("域名解析失败，请检查网络或 DNS 设置").to_string();
     }
     if lower.contains("connection refused") {
-        return "连接被拒绝，仓库可能不可达".to_string();
+        return t("连接被拒绝，仓库可能不可达").to_string();
     }
     if line.len() > 140 {
         format!("{}…", &line[..140])
@@ -353,7 +355,7 @@ fn parse_bearer_challenge(header: &str) -> HashMap<String, String> {
 fn obtain_token(agent: &ureq::Agent, challenge: &str, repository: &str) -> Result<String, String> {
     let params = parse_bearer_challenge(challenge);
     let Some(realm) = params.get("realm") else {
-        return Err("远程仓库要求认证，但未提供 Bearer 认证地址".into());
+        return Err(t("远程仓库要求认证，但未提供 Bearer 认证地址").into());
     };
     let service = params.get("service").cloned().unwrap_or_default();
     let scope = params
@@ -376,20 +378,21 @@ fn obtain_token(agent: &ureq::Agent, challenge: &str, repository: &str) -> Resul
         .header("Accept", "application/json")
         .header("User-Agent", "Whaler/0.1 (container cockpit)")
         .call()
-        .map_err(|e| format!("获取匿名令牌失败：{}", short_error(&e.to_string())))?;
+        .map_err(|e| tf!("获取匿名令牌失败：{}", short_error(&e.to_string())))?;
     let status = resp.status().as_u16();
     let body = resp.body_mut().read_to_string().unwrap_or_default();
     if status != 200 {
-        return Err(format!("获取匿名令牌失败（HTTP {status}）"));
+        return Err(tf!("获取匿名令牌失败（HTTP {}）", status));
     }
-    let v: Value = serde_json::from_str(&body).map_err(|_| "令牌响应不是合法 JSON".to_string())?;
+    let v: Value =
+        serde_json::from_str(&body).map_err(|_| t("令牌响应不是合法 JSON").to_string())?;
     let token = v
         .get("token")
         .and_then(|t| t.as_str())
         .or_else(|| v.get("access_token").and_then(|t| t.as_str()))
         .unwrap_or("");
     if token.is_empty() {
-        return Err("远程仓库返回了空令牌".into());
+        return Err(t("远程仓库返回了空令牌").into());
     }
     Ok(token.to_string())
 }

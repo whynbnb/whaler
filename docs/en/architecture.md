@@ -31,7 +31,7 @@ Whaler is a single-process GPUI desktop application with a blocking, CLI-driven 
 - **Low operational footprint** — no sidecar daemon, database, or network listener; one JSON config file.
 - **Hackability** — small modules with plain data structures, synchronous backend functions, and view code colocated by page.
 
-Non-goals for v0.1.0 include embedded PTY terminals, Compose file parsing/deployment, image building, Kubernetes integration, and in-app localization.
+Non-goals for v0.1.0 include embedded PTY terminals, Compose file parsing/deployment, image building, and Kubernetes integration.
 
 ## 2. Technology stack and repository map
 
@@ -44,6 +44,7 @@ Non-goals for v0.1.0 include embedded PTY terminals, Compose file parsing/deploy
 | Serialization | `serde` + `serde_json` for config, CLI JSON, and tests |
 | Time | `chrono` |
 | Config directory | `dirs` 6 |
+| System locale | `sys-locale` 0.3 (drives the Follow system language option) |
 | CLI quoting | `shell-words` 1.1 (global args, run command tokenization) |
 | Text editing | `unicode-segmentation` (grapheme-aware cursor movement) |
 | Logging | `log` + `env_logger` (default filter `warn`) |
@@ -65,7 +66,9 @@ Non-goals for v0.1.0 include embedded PTY terminals, Compose file parsing/deploy
     ├── app.rs                # Whaler state, Page/Modal/Drawer/Toast models, root Render impl
     ├── actions.rs            # All state transitions, async tasks, streams, refresh logic
     ├── assets.rs             # AssetSource, embedded fonts, icon() helper (data-first SVG)
-    ├── theme.rs              # Deep Ocean color tokens and font family names
+    ├── theme.rs              # ThemeMode + Deep Ocean / Morning Mist palettes, semantic color tokens, fonts
+    ├── i18n.rs               # LanguageMode, t()/tr()/tf! helpers, language resolution
+    ├── i18n_en.rs            # Generated sorted English translation table + tests
     ├── charts.rs             # Canvas-drawn resource chart, score ring, sparkline
     ├── widgets.rs            # Buttons, pills, cards, checkboxes, toggle, inputs, kv rows, code blocks
     ├── input.rs              # Custom single-line TextInput entity + element + input handler
@@ -77,7 +80,8 @@ Non-goals for v0.1.0 include embedded PTY terminals, Compose file parsing/deploy
     │   ├── containers.rs
     │   ├── container_detail.rs
     │   ├── images.rs / volumes.rs / networks.rs / stacks.rs / pods.rs
-    │   ├── cleanup.rs / security.rs / updates.rs / events.rs / settings.rs
+    │   ├── cleanup.rs / security.rs / updates.rs / events.rs
+    │   ├── settings.rs       # Standalone Settings popup (appearance/language, engines, refresh, presets, about)
     └── backend/
         ├── mod.rs
         ├── models.rs         # Domain types, sizes/time parsing, formatting, RunSpec, presets, AppConfig
@@ -145,21 +149,22 @@ cx.spawn(async move |this, cx| loop {
 
 | Group | Fields | Notes |
 | --- | --- | --- |
-| Configuration | `config: AppConfig` | Persisted; `active_profile` identifies the engine. `active()` falls back to first enabled / first profile. |
+| Configuration | `config: AppConfig` | Persisted; includes `active_profile`, `theme`, and `language`. `active()` falls back to first enabled / first profile. |
 | Snapshot | `snapshot: Snapshot`, `initial_loaded`, `loading`, `refreshing`, `last_updated`, `generation` | `loading` is true only before the first snapshot; `refreshing` drives top-bar accent. |
 | Scheduling | `pending_tasks`, `next_auto_refresh`, `epoch` | See threading rules. `next_auto_refresh` is an `Instant`. |
 | History | `cpu_history: VecDeque<f32>`, `mem_history: VecDeque<u64>` | Capacity 48; appended in `apply_snapshot`. |
-| Page navigation | `page: Page` | 12 pages; defaults to Dashboard. |
+| Page navigation | `page: Page` | 11 pages; defaults to Dashboard. Settings is a popup, not a `Page`. |
 | Search/filter | `query`, `search_input: Entity<TextInput>`, `_search_sub`, `container_filter`, `image_filter`, `events_filter`, `audit_filter` | One shared page search input; query is cleared on navigation, opening a container, and profile switch. |
 | Container selection/focus | `selected_containers: HashSet<String>`, `focus: Option<ContainerFocus>`, `terminal_sub: Option<Subscription>` | Focus owns the terminal `Entity<TextInput>` and its subscription. |
 | Updates | `updates: HashMap<String, UpdateResult>`, `updates_scanning`, `updates_last_scan` | Key = `"{image.id}|{image.reference()}"`. |
 | Audit | `audit: Option<AuditReport>`, `audit_loading`, `audit_errors` | In memory; profile epoch guarded. |
 | Events | `events: Vec<EventItem>`, `event_stream: Option<LineStream>`, `event_seen`, `events_following` | Newest first; capped at 500. |
 | Cleanup | `cleanup_sel: CleanupSelection` | UI-only; not persisted. |
-| Overlays | `engine_menu_open`, `modal: Modal`, `modal_subs: Vec<Subscription>`, `drawer: Option<Drawer>`, `pending_focus: Option<FocusHandle>` | One modal, one drawer; engine menu is independent. |
+| Overlays | `engine_menu_open`, `settings_open`, `modal: Modal`, `modal_subs: Vec<Subscription>`, `drawer: Option<Drawer>`, `pending_focus: Option<FocusHandle>` | One modal, one drawer; engine menu and Settings dialog are independent; modal can stack above Settings. |
+| Appearance sync | `appearance_sub: Option<Subscription>`, `applied_theme_mode: Option<ThemeMode>` | OS appearance observer (registered on first render) and last mode applied to window chrome. |
 | Feedback | `toasts: Vec<Toast>`, `toast_seq`, `activity: Vec<ActivityEntry>` | IDs are monotonically increasing (`u64`). |
 
-`Page` is an enum (`Dashboard`, `Containers`, `Images`, `Volumes`, `Networks`, `Stacks`, `Pods`, `Cleanup`, `Security`, `Updates`, `Events`, `Settings`) with helper methods `title`, `subtitle`, `icon`, `nav_id`, and constants for sidebar groups.
+`Page` is an enum (`Dashboard`, `Containers`, `Images`, `Volumes`, `Networks`, `Stacks`, `Pods`, `Cleanup`, `Security`, `Updates`, `Events`) with helper methods `title`, `subtitle`, `icon`, `nav_id`, and constants for sidebar groups. `title`/`subtitle` resolve their text through `i18n::t` on every render.
 
 ### 4.2 `ContainerFocus`
 
@@ -199,6 +204,8 @@ Because modal payloads contain `Entity` handles, rendering clones the modal valu
 
 `open_*` helpers construct inputs, assign the modal, register subscriptions, and set `pending_focus`. At the very start of `Render::render` the pending handle is taken and passed to `window.focus(&handle, cx)`. This sidesteps the lack of a `Window` in many state-transition closures (notably palette execution and async task completions) and guarantees consistent autofocus for the first field.
 
+The Settings dialog is **not** a `Modal` variant: it is `settings_open: bool` with its own renderer `render_settings_modal` in `views/settings.rs` (id `settings-panel`). It renders above the drawer and below `Modal`, so forms launched from Settings (add connection, run container/new template) return to the open Settings dialog when closed. `open_settings` closes the engine menu and drawer; `close_overlay` closes modal → Settings → drawer → engine menu → container focus in that order.
+
 `ConfirmAction` centralizes destructive actions so the generic confirm modal can dispatch them after confirmation:
 
 ```
@@ -217,7 +224,8 @@ PullAllUpdates(Vec<String>)
 
 - `Drawer`: `Image { image, detail, loading, error }`, `Volume(Volume)`, `Network(Network)`, `Pod(Pod)`, `Activity`. Image detail loading is an async task started by `open_image_drawer`; other drawers are purely data already in the snapshot.
 - Engine menu: `engine_menu_open` is a boolean. The menu is rendered as a root-level overlay (`render_engine_menu`) positioned under the switcher, with a full-window click catcher, so it is not clipped by sidebar scroll containers.
-- Palette: commands are generated on demand by `palette_items()` and filtered by `palette_filtered(cx)` using the live input value. With an empty query only the first 8 items are returned; with a query every whitespace-separated term must match the lowercase concatenation of title, subtitle, category, and id. Execution is a static id match (`nav:*`, `act:*`).
+- Palette: commands are generated on demand by `palette_items()` and filtered by `palette_filtered(cx)` using the live input value. With an empty query only the first 8 items are returned; with a query every whitespace-separated term must match the lowercase concatenation of title, subtitle, category, and id. Execution is a static id match (`nav:*`, `act:*`). `act:settings` calls `open_settings`; Settings is also listed under the Settings category alongside `act:add-profile`.
+- Settings dialog: opened by `open_settings` from the sidebar Preferences item/footer card, engine menu, offline card, or palette. Its overlay catches outside clicks to close; the panel stops propagation; `Esc` closes it via `close_overlay` (or returns to it when a stacked modal closes first).
 
 ### 4.5 Search input subscription
 
@@ -229,28 +237,33 @@ PullAllUpdates(Vec<String>)
 
 `impl Render for Whaler`:
 
-1. Consumes `pending_focus` and calls `window.focus`.
-2. Updates the native window title: `Whaler · {page title} — {active profile name}`.
-3. Builds the root `div` with:
+1. Calls `sync_theme(window, cx)`: on first render it registers `cx.observe_window_appearance(...)`; on every render it reconciles the persisted `theme` mode (setting/clearing the platform window appearance when the mode changed and reading `window.appearance()` in Follow system mode) and calls `theme::set_variant(...)` when the resolved palette changed. This runs before any element is built so all `theme::*` reads in this frame see the right palette.
+2. Consumes `pending_focus` and calls `window.focus`.
+3. Updates the native window title: `Whaler · {page title or Settings} — {active profile name}`.
+4. Builds the root `div` with:
    - `key_context("WhalerRoot")`, action listeners for `OpenPalette`, `RefreshEngine`, `CloseOverlay`;
    - relative positioning, full size, theme background/text/font, hidden overflow;
-   - children in order: sidebar, main column (top bar + page), engine menu overlay (when open), drawer overlay (when present), modal overlay (when present), toasts.
-4. Overlays use `absolute().inset_0()` and rely on document order for stacking. Panels stop click propagation so outside-click handlers on overlays only fire on the dimmed area.
+   - children in order: sidebar, main column (top bar + page), engine menu overlay (when open), drawer overlay (when present), Settings dialog overlay (when `settings_open`), modal overlay (when present), toasts.
+5. Overlays use `absolute().inset_0()` and rely on document order for stacking. Panels stop click propagation so outside-click handlers on overlays only fire on the dimmed area.
 
 ### 5.2 Page dispatch
 
 `views/mod.rs::render_page` gates on onboarding/offline state:
 
-- Settings always renders (so connection problems can be fixed).
 - Before the first snapshot (`!initial_loaded`), a loading page is shown.
-- If the engine is offline after loading, an offline card is shown.
-- Otherwise dispatch: Dashboard, Containers (list or detail depending on `focus`), Images, Volumes, Networks, Stacks, Pods, Cleanup, Security, Updates, Events, Settings.
+- If the engine is offline after loading, an offline card is shown; its **Open connection settings** button opens the Settings dialog (which remains available on every page because it is rendered by the root, not by page dispatch).
+- Otherwise dispatch: Dashboard, Containers (list or detail depending on `focus`), Images, Volumes, Networks, Stacks, Pods, Cleanup, Security, Updates, Events.
 
 View methods have the shape `fn render_xxx(&self, cx: &mut Context<Self>) -> AnyElement`. They are `&self` because all interaction happens through `cx.listener` closures that receive `&mut Whaler` at event time. Elements are composed with GPUI’s Tailwind-like `Styled`/`FluentBuilder` API; `AnyElement` is used at module boundaries to keep heterogeneous children simple.
 
 ### 5.3 Theme and design tokens
 
-`theme.rs` exposes color functions returning `Rgba` (background layers `bg`, `sidebar`, `surface`, `surface2`, `surface3`, `surface_hover`; borders; text levels; accents; `state_color/state_soft` helpers). UI fonts are `IBM Plex Sans`; monospace is `JetBrains Mono`. A small set of shared widgets lives in `widgets.rs`:
+`theme.rs` exposes semantic color functions returning `Rgba` backed by the active runtime palette:
+
+- `ThemeMode` (`System` default, `Dark`, `Light`; serde lowercase) is persisted in `AppConfig.theme`. `ThemeVariant` (`Dark | Light`) is the resolved palette; `resolve_variant(mode, system_dark)` is pure and unit-tested. `apply_mode`/`set_variant`/`variant` update/read a process-global `AtomicU8` (safe because GPUI renders and mutates UI state on the main thread).
+- **Deep Ocean** (dark) keeps the original low-glare palette; **Morning Mist** (light) uses near-white surfaces, slate text, and a darker teal accent for contrast. Both define background layers (`bg`, `sidebar`, `surface`, `surface2`, `surface3`, `surface_hover`), borders, text levels, accents and soft variants, plus semantic helpers such as `code_bg`/`code_text`, `overlay`, `nav_active_bg`/`nav_active_border`, `accent_surface`, `hero_bg_start`/`hero_bg_end`/`hero_border`, `brand_end`/`brand_ink`, `error_text`, `engine_color(kind)`, `grade_color(score)`, and `state_color`/`state_soft`.
+- `sync_theme` in `Render::render` resolves the mode against `window.appearance()`; Follow system registers `cx.observe_window_appearance` and reacts to OS changes. Explicit Dark/Light call `cx.set_window_appearance(Some(...))` once per mode change; Follow system clears the override with `None`. Switching from Settings calls `set_theme_mode` → persist config → `apply_theme` → `cx.notify()`, so the next render reads the new palette everywhere (including canvas paint closures).
+- UI fonts are `IBM Plex Sans`; monospace is `JetBrains Mono`. Hard-coded `rgb(...)` colors are avoided outside `theme.rs`; `input.rs` selection uses `theme::accent().opacity(0.35)`. A small set of shared widgets lives in `widgets.rs`:
 
 - `make_btn` + convenience constructors (`btn_primary`, `btn_secondary`, `btn_ghost`, `btn_soft_sm`, `btn_danger`, `btn_danger_ghost`, small variants)
 - `icon_btn`, `icon_btn_disabled`, `pill`, `pill_icon`, `state_pill`, `dot`, `checkbox`, `toggle`
@@ -265,7 +278,7 @@ Clickable elements always carry an explicit `.id(...)` (GPUI requires an id for 
 - **Why explicit `text_color` matters:** GPUI’s `Svg` element reads `style.text.color` from its **own** resolved style when painting; icon color is not inherited from a parent `div().text_color(...)` the way text is. `icon()` therefore sets a default color, and call sites use `.text_color(color)` on the `Svg` (or rely on the neutral default for decorative icons). When adding an icon inside a colored tile/button, call `icon(name).size(...).text_color(color)`.
 - **Icon format:** Lucide icons in `assets/icons` are generated with `stroke="#000000"` and `fill="none"`, rendered as alpha masks and tinted by GPUI. The whale mark is a Twemoji SVG used the same way. Monochrome alpha masks mean only silhouette matters; multi-color SVGs will render as single-color masks.
 - **Fonts:** `assets.rs` embeds IBM Plex Sans Regular/SemiBold/Italic and JetBrains Mono Regular using `include_bytes!`. `load_fonts(cx)` calls `cx.text_system().add_fonts(...)` once in `main`. CJK glyphs rely on the OS font fallback; no CJK font is bundled.
-- **Theme:** the UI is a single dark theme (“Deep Ocean”); `theme.rs` values are constants rather than runtime-switchable tokens.
+- **Theme:** two runtime-switchable palettes (“Deep Ocean” dark and “Morning Mist” light) plus Follow system; see [5.3](#53-theme-and-design-tokens).
 
 ### 5.5 Custom text input (`input.rs`)
 
@@ -279,7 +292,7 @@ Supported behavior:
 - Paste replaces line breaks with spaces (single-line field). Cut/copy/paste use GPUI clipboard access.
 - Emits `InputEvent::{Change, Submit, Cancel, Up, Down}`.
 - Visual styling comes from the wrapper (`input_box` sets font family, size, color); placeholder uses `theme::faint()`, selection uses a translucent accent, and the cursor is accent-colored and only drawn when focused.
-- `set_value` (needs `Window`) and `set_value_silent` (no `Window`) update content programmatically.
+- `set_value` (needs `Window`), `set_value_silent` (no `Window`), and `set_placeholder` update content/placeholder programmatically (language switching refreshes persistent input placeholders).
 
 Limitations: single line only; no horizontal scrolling for text longer than the field (the shaped line is clipped by the element bounds); no undo/redo history; no word-wise cursor movement.
 
@@ -292,6 +305,15 @@ Key bindings are registered in `main.rs` under the `"WhalerInput"` context, with
 - `sparkline(values, color)` is available for future stat cards (currently used only by shared code paths; the dashboard legend shows numeric values).
 - Canvas closures capture copied data (`Vec<f32>`, `Vec<u64>`) so no state is shared with the render thread.
 
+### 5.7 Internationalization (`i18n.rs`, `i18n_en.rs`)
+
+- `LanguageMode` (`System` default, `Zh`, `En`; serde lowercase) is persisted in `AppConfig.language`; `Lang` (`Zh | En`) is the resolved UI language stored in a process-global `AtomicU8`. `resolve_language(mode, system)` is pure and unit-tested. `system_language()` calls `sys_locale::get_locale()` and treats locales starting with `zh` as Chinese, everything else as English.
+- **Source strings are the keys:** UI code calls `t("简体中文")` (constant strings), `tf!("模板 {} 个", count)` (positional `{}` formatting; translates the template, then substitutes arguments) or `tr(&runtime_string)` (lookup for persisted/dynamic strings such as built-in preset names) from `crate::i18n`. `t` returns the source string unchanged in Chinese mode and looks it up in `i18n_en::translate` in English mode. `tf!` is a declarative macro exported at the crate root; it evaluates arguments with `format!("{}", arg)` and calls `format_template`, which only supports positional `{}` placeholders (format specs are pre-formatted at the call site).
+- `i18n_en.rs` holds a sorted `static EN: &[(&str, &str)]` table of 840+ entries generated from the translation catalogue and looked up by binary search. Unit tests assert the table is sorted, non-empty, has matching `{}` counts per entry, and translates known strings. All user-visible strings across views, modals, backend errors, audit findings, update messages, engine command labels, and placeholder text are wrapped; comments/code identifiers remain English.
+- `Whaler::new` calls `i18n::set_language(config.language)` **before** creating the shared `search_input` so its placeholder uses the saved language. `set_language_mode` persists the config, applies the language, updates persistent placeholders (search and container terminal), refreshes the snapshot (regenerating engine error prefixes and prune labels), re-runs an existing security audit, and re-scans an existing update radar so eagerly generated messages use the new language. Existing activity-log entries and toasts keep the language in which they were recorded.
+- Built-in presets are stored in canonical Simplified Chinese and translated at render time with `tr(...)`; custom presets and profile names are user data and are never translated.
+- Tests for i18n/theme/config live in `i18n.rs`, `i18n_en.rs`, `theme.rs`, and `backend/config.rs` (language resolution, template substitution, sorted table, placeholder parity, theme-mode resolution, legacy-config defaults).
+
 ## 6. Backend data model and configuration
 
 ### 6.1 Domain types (`backend/models.rs`)
@@ -301,8 +323,8 @@ Key bindings are registered in `main.rs` under the `"WhalerInput"` context, with
 | `EngineKind` | `Docker`, `Podman` | Serialized lowercase; `binary()`, `display()`, `supports_pods()`, `accent()` |
 | `Profile` | `id`, `name`, `kind`, `binary`, `args: Vec<String>`, `enabled` | `exec_args()` trims and drops empty args |
 | `RunSpec` | image/name/ports/env/volumes/command/restart/network/working_dir/memory/cpus/privileged/auto_remove/publish_all | `args()` builds argv; `preview(&Profile)` shell-quotes for display |
-| `Preset` | `id`, `name`, `description`, `spec: RunSpec`, `builtin` | Four built-ins generated by `Preset::defaults()` |
-| `AppConfig` | `profiles`, `active_profile`, `refresh_secs`, `presets` | Serde defaults allow partial/older files |
+| `Preset` | `id`, `name`, `description`, `spec: RunSpec`, `builtin` | Four built-ins generated by `Preset::defaults()` in canonical Chinese; display translates built-in names via `tr()` |
+| `AppConfig` | `profiles`, `active_profile`, `refresh_secs`, `presets`, `theme: ThemeMode`, `language: LanguageMode` | Serde defaults allow partial/older files; `theme`/`language` default to `system` |
 | `Port` | `host_ip`, `host_port`, `container_port`, `protocol` | `short()`, `host_binding()`, `public()` |
 | `Container` | id, name, image, image_id, command, state, status, health, created/created_ts, ports, labels, networks, mounts, size, pod | `project()` / `service()` read Compose labels from both engines; `is_running()`, `is_active()`, `state_label()`, `ports_text()` |
 | `ContainerDetail` | id/name/image/image_id, command/entrypoint, created, state flags, pid/exit/error/times, health, restart_count, user, working_dir, hostname, env, labels, ports, mounts, networks, `host: HostPolicy`, raw JSON | Built from inspect; see `inspect_container` |
@@ -322,13 +344,14 @@ Helper functions include `short_id` (strips `sha256:`, takes 12 chars), `parse_h
 
 **Size parsing nuance:** `parse_human_size` accepts decimal units (`kB/MB/GB/TB`) and binary units (`KiB/MiB/GiB/TiB`), strips suffixes such as ` (42%)`, and treats `N/A`/`-` as zero. `format_bytes` always formats using decimal units. This means values parsed from Docker’s binary `KiB` output and re-formatted by Whaler use decimal labels; sizes are for display, not accounting.
 
-**Relative time:** less than one minute → “刚刚”; under one hour → minutes; under 24 hours → hours; otherwise days.
+**Relative time:** less than one minute → “刚刚” *(just now)*; under one hour → minutes; under 24 hours → hours; otherwise days. These labels and state labels are resolved through `t()` at call/render time, so they follow the active language.
 
 ### 6.2 Configuration lifecycle (`backend/config.rs`)
 
 - `config_dir()` = `dirs::config_dir()/whaler` (fallback `.whaler`); `config_path()` = `config_dir()/config.json`.
 - `load_config()` reads and deserializes JSON. On parse failure it prints a warning, copies the raw text to `config.invalid.json`, and returns `AppConfig::default()`.
-- `sanitize()` runs on every load: empty profile list → defaults; empty `binary` → engine default; missing active id → first enabled profile or first profile; refresh interval other than `0` or `2..=120` → 5.
+- `sanitize()` runs on every load: empty profile list → defaults; empty `binary` → engine default; missing active id → first enabled profile or first profile; refresh interval other than `0` or `2..=120` → 5. Missing `theme`/`language` fields are handled by serde defaults (`system`); unknown enum values fail parsing like any invalid JSON.
+- Theme and language changes call `save_config` immediately from `set_theme_mode`/`set_language_mode`.
 - `save_config()` creates the directory, pretty-prints JSON, and writes the file. Failures are surfaced as toast text at the call site.
 - `new_profile()` parses global args with `shell_words::split`, falling back to whitespace splitting; id is `<kind>-<unix millis>`.
 - `new_preset()` creates user presets with id `tpl-<unix millis>`, `builtin: false`.
@@ -340,6 +363,8 @@ profiles        docker-local ("Local Docker", docker, [], true),
                 podman-local ("Local Podman", podman, [], true)
 active_profile  docker-local
 refresh_secs    5
+theme           system
+language        system
 presets         tpl-nginx, tpl-postgres, tpl-redis, tpl-uptime-kuma
 ```
 
@@ -579,12 +604,13 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 - The overall score is the rounded mean of container scores (100 for zero containers). Grades A–E follow the thresholds documented in the feature guide.
 - The UI computes staleness itself by comparing report container ids/count with the current snapshot. The report does not store a configuration hash.
 - Unit tests cover a clean container (score 100/A), a deliberately risky container (multiple high findings, score < 30, secrets not leaked into detail strings), and sensitive path boundary behavior.
+- Findings are generated in the active UI language (all titles/details/recommendations go through `t`/`tf!`); switching language re-runs an existing audit report so its stored strings match the new language.
 
 ## 11. Extension recipes
 
 ### 11.1 Add a page
 
-1. Add a variant to `Page` in `app.rs`, implement `title`, `subtitle`, `icon`, `nav_id`, and add it to `Page::PRIMARY_NAV`, `INSIGHT_NAV`, or the Settings special case.
+1. Add a variant to `Page` in `app.rs`, implement `title`, `subtitle`, `icon`, `nav_id` (translate text with `t(...)`), and add it to `Page::PRIMARY_NAV` or `INSIGHT_NAV`.
 2. Add sidebar badge logic in `views/chrome.rs::render_sidebar` if needed.
 3. Optionally add top-bar actions in `chrome.rs::topbar_actions` (use the `Page::…` match arm).
 4. Create `views/<page>.rs` with `impl Whaler { pub(crate) fn render_<page>(&self, cx: &mut Context<Self>) -> AnyElement }` and register the module in `views/mod.rs`; add a dispatch arm in `render_page`.
@@ -595,7 +621,7 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 ### 11.2 Add a top-bar action or palette command
 
 - **Button:** add `btn_primary(...)`/`btn_secondary(...)` with a unique id and an `on_click(cx.listener(|this, _, _, cx| this.some_method(cx)))` in `topbar_actions`.
-- **Palette command:** add a `PaletteItem { id, title, subtitle, icon, category }` in `palette_items`, then match the same id in `palette_execute`. Use `nav:<page>` or `act:<name>` naming. Keep the most useful commands early because the empty-query view shows only the first 8 items.
+- **Palette command:** add a `PaletteItem { id, title, subtitle, icon, category }` in `palette_items` (wrap every visible string in `t(...)`), then match the same id in `palette_execute`. Use `nav:<page>` or `act:<name>` naming. Keep the most useful commands early because the empty-query view shows only the first 8 items.
 
 ### 11.3 Add a modal
 
@@ -641,12 +667,26 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 
 `parse_image_ref` and `fetch_remote_digest` already cover standard Registry v2 / OCI Distribution endpoints with anonymous Bearer auth. For a non-standard registry, extend `parse_image_ref` (host/port detection, scheme rules) and the Bearer token handling in `obtain_token`; add unit tests for reference parsing and, if network is available, an ignored live test.
 
+### 11.10 Add or change UI text (i18n)
+
+1. Wrap every user-visible Simplified Chinese string with `t("…")` (static) or `tf!("… {} …", arg)` (positional); for persisted/runtime strings use `tr(...)` at render time. Do not leave bare Chinese literals in UI/backend messages outside `Preset::defaults()` canonical data and test fixtures.
+2. Add the Simplified Chinese source string and its English translation to `src/i18n_en.rs` (the table must stay sorted by key; the unit test enforces this). Keep the same number/order of `{}` placeholders.
+3. Use distinct Chinese source strings when one English word cannot fit multiple contexts (for example field labels vs. page titles).
+4. Do not put format specs or named placeholders in `tf!` templates — pre-format the value at the call site (e.g. `format!("{:.1}", x)`).
+5. If text is produced eagerly and stored in state, plan for language switches (re-run/re-fetch as `set_language_mode` does) or use `tr(...)` at render time.
+
+### 11.11 Add or change a theme color
+
+1. Add the token to both `DARK` and `LIGHT` `Palette` structs in `theme.rs` and expose a semantic accessor function.
+2. Replace any hard-coded `rgb(...)`/`rgba(...)` at the call site with the accessor; the only allowed literals are inside `theme.rs`.
+3. Check the color in both themes (the light palette needs darker accents/text for contrast) and run `cargo test --lib` (theme-mode resolution test).
+
 ## 12. Trade-offs and future evolution
 
 - **CLI-first backend vs. Engine API:** CLI calls work uniformly across Docker and Podman versions and inherit engine context/credential setup, at the cost of per-call process spawn, a 1-second-or-more `stats --no-stream` latency, text parsing quirks, and no streaming stats/pull progress. A future `engine` module could add an HTTP API or event-driven stats backend behind the same domain types.
 - **Single root entity:** all state in `Whaler` keeps data flow obvious and avoids prop drilling, but `app.rs`, `actions.rs`, and view files are large. Further growth would benefit from extracting controllers per domain or adopting smaller GPUI entities per page.
 - **Polling streams via ticker:** simple and robust, with up to 300 ms latency on logs/events. A channel-driven foreground task could reduce latency at the cost of more complex cancellation.
-- **No runtime theme/i18n abstraction:** theme is a set of functions; UI strings are inline Simplified Chinese. Adding localization later means introducing a message catalog and replacing literals; see the [roadmap](roadmap.md#5-ui-localization).
+- **Global palette and source-string translation table:** theme colors are functions over a process-global `AtomicU8`, and translations are `t()`/`tf!` lookups into a static sorted table keyed by the Simplified Chinese source string. This keeps call sites terse and requires no key management, but assumes single-threaded rendering, requires every new user-visible string to be wrapped and added to the table, and cannot express plural rules or context-dependent variants of the same source string (distinct Chinese source strings are used where needed). Activity/toast entries and other eagerly generated in-memory strings are not retroactively retranslated on a language switch.
 - **In-memory derived data:** audit reports, update results, events, activity, and history are intentionally ephemeral. Persisting them would require schema/versioning and privacy decisions.
 - **Blocking HTTP with a small pool:** the registry scanner favors simplicity over advanced features (no caching, conditional requests, pagination, or authenticated private registries). These are natural next steps.
 - **Testing mix:** pure logic is unit-tested and live engine smoke tests are opt-in; UI interaction testing is manual in v0.1.0, with a checklist in the [Development guide](development.md#5-manual-smoke-checklist).

@@ -4,11 +4,12 @@ use crate::backend::engine::PruneKind;
 use crate::backend::models::*;
 use crate::backend::registry::UpdateResult;
 use crate::backend::stream::LineStream;
+use crate::i18n::t;
 use crate::input::{InputEvent, TextInput};
-use crate::theme;
+use crate::theme::{self, ThemeMode, ThemeVariant, resolve_variant};
 use gpui::{
     App, ClipboardItem, Context, Entity, FocusHandle, Render, ScrollHandle, Subscription, Window,
-    actions, div, prelude::*, px,
+    WindowAppearance, actions, div, prelude::*, px,
 };
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
@@ -36,41 +37,38 @@ pub enum Page {
     Security,
     Updates,
     Events,
-    Settings,
 }
 
 impl Page {
     pub fn title(self) -> &'static str {
         match self {
-            Page::Dashboard => "工作台",
-            Page::Containers => "容器",
-            Page::Images => "镜像",
-            Page::Volumes => "数据卷",
-            Page::Networks => "网络",
-            Page::Stacks => "应用栈",
+            Page::Dashboard => t("工作台"),
+            Page::Containers => t("容器"),
+            Page::Images => t("镜像"),
+            Page::Volumes => t("数据卷"),
+            Page::Networks => t("网络"),
+            Page::Stacks => t("应用栈"),
             Page::Pods => "Pods",
-            Page::Cleanup => "资源清理",
-            Page::Security => "安全巡检",
-            Page::Updates => "镜像更新",
-            Page::Events => "事件流",
-            Page::Settings => "设置",
+            Page::Cleanup => t("资源清理"),
+            Page::Security => t("安全巡检"),
+            Page::Updates => t("镜像更新"),
+            Page::Events => t("事件流"),
         }
     }
 
     pub fn subtitle(self) -> &'static str {
         match self {
-            Page::Dashboard => "引擎总览、资源趋势与快捷操作",
-            Page::Containers => "生命周期管理、实时日志与容器内终端",
-            Page::Images => "本地镜像、标签、拉取与更新雷达",
-            Page::Volumes => "持久化数据卷与挂载信息",
-            Page::Networks => "容器网络、子网与网关配置",
-            Page::Stacks => "自动识别 Compose 项目并批量管理",
-            Page::Pods => "Podman 专属的容器组（Pod）管理",
-            Page::Cleanup => "磁盘占用分析与安全的一键清理",
-            Page::Security => "离线静态配置巡检与风险评分",
-            Page::Updates => "对比远程仓库摘要，发现可拉取的镜像更新",
-            Page::Events => "引擎实时事件时间线",
-            Page::Settings => "引擎连接、刷新策略与启动模板",
+            Page::Dashboard => t("引擎总览、资源趋势与快捷操作"),
+            Page::Containers => t("生命周期管理、实时日志与容器内终端"),
+            Page::Images => t("本地镜像、标签、拉取与更新雷达"),
+            Page::Volumes => t("持久化数据卷与挂载信息"),
+            Page::Networks => t("容器网络、子网与网关配置"),
+            Page::Stacks => t("自动识别 Compose 项目并批量管理"),
+            Page::Pods => t("Podman 专属的容器组（Pod）管理"),
+            Page::Cleanup => t("磁盘占用分析与安全的一键清理"),
+            Page::Security => t("离线静态配置巡检与风险评分"),
+            Page::Updates => t("对比远程仓库摘要，发现可拉取的镜像更新"),
+            Page::Events => t("引擎实时事件时间线"),
         }
     }
 
@@ -87,7 +85,6 @@ impl Page {
             Page::Security => "shield-check",
             Page::Updates => "refresh-cw",
             Page::Events => "activity",
-            Page::Settings => "settings",
         }
     }
 
@@ -104,7 +101,6 @@ impl Page {
             Page::Security => "nav:security",
             Page::Updates => "nav:updates",
             Page::Events => "nav:events",
-            Page::Settings => "nav:settings",
         }
     }
 
@@ -135,10 +131,10 @@ pub enum ContainerFilter {
 impl ContainerFilter {
     pub fn label(self) -> &'static str {
         match self {
-            ContainerFilter::All => "全部",
-            ContainerFilter::Running => "运行中",
-            ContainerFilter::Stopped => "已停止",
-            ContainerFilter::Issues => "需关注",
+            ContainerFilter::All => t("全部"),
+            ContainerFilter::Running => t("运行中"),
+            ContainerFilter::Stopped => t("已停止"),
+            ContainerFilter::Issues => t("需关注"),
         }
     }
     pub fn matches(self, c: &Container) -> bool {
@@ -165,9 +161,9 @@ pub enum ImageFilter {
 impl ImageFilter {
     pub fn label(self) -> &'static str {
         match self {
-            ImageFilter::All => "全部镜像",
-            ImageFilter::UpdatesAvailable => "可更新",
-            ImageFilter::Dangling => "悬空镜像",
+            ImageFilter::All => t("全部镜像"),
+            ImageFilter::UpdatesAvailable => t("可更新"),
+            ImageFilter::Dangling => t("悬空镜像"),
         }
     }
 }
@@ -193,12 +189,12 @@ pub enum EventsFilter {
 impl EventsFilter {
     pub fn label(self) -> &'static str {
         match self {
-            EventsFilter::All => "全部",
-            EventsFilter::Container => "容器",
-            EventsFilter::Image => "镜像",
-            EventsFilter::Network => "网络",
-            EventsFilter::Volume => "数据卷",
-            EventsFilter::Other => "其他",
+            EventsFilter::All => t("全部"),
+            EventsFilter::Container => t("容器"),
+            EventsFilter::Image => t("镜像"),
+            EventsFilter::Network => t("网络"),
+            EventsFilter::Volume => t("数据卷"),
+            EventsFilter::Other => t("其他"),
         }
     }
     pub fn matches(self, ev: &EventItem) -> bool {
@@ -320,10 +316,10 @@ pub enum ContainerTab {
 impl ContainerTab {
     pub fn label(self) -> &'static str {
         match self {
-            ContainerTab::Overview => "概览",
-            ContainerTab::Logs => "日志",
-            ContainerTab::Terminal => "终端",
-            ContainerTab::Config => "配置",
+            ContainerTab::Overview => t("概览"),
+            ContainerTab::Logs => t("日志"),
+            ContainerTab::Terminal => t("终端"),
+            ContainerTab::Config => t("配置"),
         }
     }
     pub fn icon(self) -> &'static str {
@@ -588,6 +584,9 @@ pub struct Whaler {
     pub(crate) cleanup_sel: CleanupSelection,
 
     pub(crate) engine_menu_open: bool,
+    pub(crate) settings_open: bool,
+    pub(crate) appearance_sub: Option<Subscription>,
+    pub(crate) applied_theme_mode: Option<ThemeMode>,
     pub(crate) modal: Modal,
     pub(crate) modal_subs: Vec<Subscription>,
     pub(crate) drawer: Option<Drawer>,
@@ -601,7 +600,9 @@ pub struct Whaler {
 impl Whaler {
     pub fn new(cx: &mut Context<Self>) -> Self {
         let config = cfg::load_config();
-        let search_input = cx.new(|cx| TextInput::new(cx, "按名称、镜像、端口或 ID 筛选…", ""));
+        crate::i18n::set_language(config.language);
+        theme::apply_mode(config.theme, false);
+        let search_input = cx.new(|cx| TextInput::new(cx, t("按名称、镜像、端口或 ID 筛选…"), ""));
         let search_sub = cx.subscribe(
             &search_input,
             |this: &mut Whaler, _input, ev: &InputEvent, cx| match ev {
@@ -656,6 +657,9 @@ impl Whaler {
             events_filter: EventsFilter::All,
             cleanup_sel: CleanupSelection::default(),
             engine_menu_open: false,
+            settings_open: false,
+            appearance_sub: None,
+            applied_theme_mode: None,
             modal: Modal::None,
             modal_subs: vec![],
             drawer: None,
@@ -670,6 +674,51 @@ impl Whaler {
         self.refresh_all(cx);
         self.start_events(true, cx);
         self.start_ticker(cx);
+    }
+
+    /// Resolve and apply the persisted theme preference for the current window.
+    /// Also registers the OS appearance observer the first time the window is available.
+    pub(crate) fn sync_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.appearance_sub.is_none() {
+            self.appearance_sub = Some(cx.observe_window_appearance(window, |this, window, cx| {
+                if this.config.theme == ThemeMode::System {
+                    this.apply_theme(window, cx);
+                    cx.notify();
+                }
+            }));
+        }
+        self.apply_theme(window, cx);
+    }
+
+    /// Apply the theme mode to the window chrome and color palette. Returns true if the
+    /// resolved palette changed.
+    pub(crate) fn apply_theme(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mode = self.config.theme;
+        if self.applied_theme_mode != Some(mode) {
+            match mode {
+                ThemeMode::System => cx.set_window_appearance(None),
+                ThemeMode::Dark => cx.set_window_appearance(Some(WindowAppearance::Dark)),
+                ThemeMode::Light => cx.set_window_appearance(Some(WindowAppearance::Light)),
+            }
+            self.applied_theme_mode = Some(mode);
+        }
+        let variant = match mode {
+            ThemeMode::Dark => ThemeVariant::Dark,
+            ThemeMode::Light => ThemeVariant::Light,
+            ThemeMode::System => {
+                let system_dark = matches!(
+                    window.appearance(),
+                    WindowAppearance::Dark | WindowAppearance::VibrantDark
+                );
+                resolve_variant(mode, system_dark)
+            }
+        };
+        if theme::variant() != variant {
+            theme::set_variant(variant);
+            true
+        } else {
+            false
+        }
     }
 
     pub(crate) fn profile(&self) -> Option<Profile> {
@@ -691,7 +740,7 @@ impl Whaler {
     ) {
         let text = text.into();
         cx.write_to_clipboard(ClipboardItem::new_string(text));
-        self.toast(ToastKind::Info, "已复制到剪贴板", label.to_string(), cx);
+        self.toast(ToastKind::Info, t("已复制到剪贴板"), label.to_string(), cx);
     }
 
     fn set_query(&mut self, value: &str, cx: &mut Context<Self>) {
@@ -736,17 +785,23 @@ impl Whaler {
 
 impl Render for Whaler {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.sync_theme(window, cx);
         if let Some(handle) = self.pending_focus.take() {
             window.focus(&handle, cx);
         }
-        let title = self.page.title();
+        let page_title = if self.settings_open {
+            t("设置")
+        } else {
+            self.page.title()
+        };
+        let title = page_title;
         window.set_window_title(&format!(
             "Whaler · {} — {}",
             title,
             self.config
                 .active()
                 .map(|p| p.name.clone())
-                .unwrap_or_else(|| "未连接".into())
+                .unwrap_or_else(|| t("未连接").into())
         ));
 
         let drawer_open = self.drawer.is_some();
@@ -788,6 +843,9 @@ impl Render for Whaler {
                 d.child(self.render_engine_menu(cx))
             })
             .when(drawer_open, |d| d.child(self.render_drawer(cx)))
+            .when(self.settings_open, |d| {
+                d.child(self.render_settings_modal(cx))
+            })
             .when(modal_open, |d| d.child(self.render_modal(cx)))
             .child(self.render_toasts(cx))
     }

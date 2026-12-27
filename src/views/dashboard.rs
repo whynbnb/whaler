@@ -2,12 +2,12 @@ use crate::app::*;
 use crate::assets::icon;
 use crate::backend::models::*;
 use crate::charts::resource_chart;
+use crate::i18n::t;
+use crate::tf;
 use crate::theme;
 use crate::widgets::*;
 use gpui::prelude::*;
-use gpui::{
-    AnyElement, Context, FontWeight, Rgba, div, linear_color_stop, linear_gradient, px, rgb,
-};
+use gpui::{AnyElement, Context, FontWeight, Rgba, div, linear_color_stop, linear_gradient, px};
 
 fn mini_info(label: &'static str, value: String) -> AnyElement {
     div()
@@ -67,7 +67,7 @@ impl Whaler {
             profile.kind.display(),
             info.version,
             if info.os.is_empty() {
-                "未知系统"
+                t("未知系统")
             } else {
                 &info.os
             },
@@ -83,13 +83,13 @@ impl Whaler {
         badges = badges
             .child(pill_icon(
                 "circle-check",
-                "引擎在线",
+                t("引擎在线"),
                 theme::green(),
                 theme::green_soft(),
             ))
             .child(pill(
                 profile.kind.display(),
-                rgb(profile.kind.accent()),
+                theme::engine_color(profile.kind),
                 theme::surface2(),
             ));
         if info.rootless {
@@ -105,22 +105,22 @@ impl Whaler {
             .p(px(22.))
             .rounded(px(16.))
             .border_1()
-            .border_color(rgb(0x1B3B42))
+            .border_color(theme::hero_border())
             .bg(linear_gradient(
                 108.,
-                linear_color_stop(rgb(0x102B2E), 0.),
-                linear_color_stop(rgb(0x101C27), 1.),
+                linear_color_stop(theme::hero_bg_start(), 0.),
+                linear_color_stop(theme::hero_bg_end(), 1.),
             ))
             .child(
                 div()
                     .absolute()
                     .right(px(150.))
                     .top(px(-38.))
-                    .text_color(rgb(0x3DDCB4).opacity(0.06))
+                    .text_color(theme::accent().opacity(0.06))
                     .child(
                         icon("whale")
                             .size(px(200.))
-                            .text_color(rgb(0x3DDCB4).opacity(0.06)),
+                            .text_color(theme::accent().opacity(0.06)),
                     ),
             )
             .child(
@@ -136,7 +136,7 @@ impl Whaler {
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
                             .truncate()
-                            .child(format!("一切尽在掌握，{}", profile.name)),
+                            .child(tf!("一切尽在掌握，{}", profile.name)),
                     )
                     .child(
                         div()
@@ -153,15 +153,15 @@ impl Whaler {
                     .gap(px(8.))
                     .flex_none()
                     .child(
-                        btn_primary("dash-run", Some("rocket"), "运行容器")
+                        btn_primary("dash-run", Some("rocket"), t("运行容器"))
                             .on_click(cx.listener(|this, _, _, cx| this.open_run_modal(None, cx))),
                     )
                     .child(
-                        btn_secondary("dash-pull", Some("download"), "拉取镜像")
+                        btn_secondary("dash-pull", Some("download"), t("拉取镜像"))
                             .on_click(cx.listener(|this, _, _, cx| this.open_pull_modal(None, cx))),
                     )
                     .child(
-                        btn_secondary("dash-audit", Some("shield-check"), "安全巡检").on_click(
+                        btn_secondary("dash-audit", Some("shield-check"), t("安全巡检")).on_click(
                             cx.listener(|this, _, _, cx| this.navigate(Page::Security, cx)),
                         ),
                     ),
@@ -245,9 +245,9 @@ impl Whaler {
                 "metric-containers",
                 "container",
                 theme::green(),
-                "容器",
+                t("容器"),
                 running.to_string(),
-                format!("运行中 · 共 {total} 个 · {stopped} 个已停止"),
+                tf!("运行中 · 共 {} 个 · {} 个已停止", total, stopped),
                 Page::Containers,
                 cx,
             ))
@@ -255,9 +255,9 @@ impl Whaler {
                 "metric-images",
                 "layers",
                 theme::blue(),
-                "本地镜像",
+                t("本地镜像"),
                 sn.images.len().to_string(),
-                format!("占用 {} · 更新检查见镜像页", format_bytes(image_bytes)),
+                tf!("占用 {} · 更新检查见镜像页", format_bytes(image_bytes)),
                 Page::Images,
                 cx,
             ))
@@ -265,9 +265,9 @@ impl Whaler {
                 "metric-volumes",
                 "database",
                 theme::purple(),
-                "数据卷",
+                t("数据卷"),
                 sn.volumes.len().to_string(),
-                format!("占用 {}", format_bytes(volume_bytes)),
+                tf!("占用 {}", format_bytes(volume_bytes)),
                 Page::Volumes,
                 cx,
             ))
@@ -275,9 +275,9 @@ impl Whaler {
                 "metric-networks",
                 "network",
                 theme::amber(),
-                "网络",
+                t("网络"),
                 sn.networks.len().to_string(),
-                format!("其中自定义网络 {custom_nets} 个"),
+                tf!("其中自定义网络 {} 个", custom_nets),
                 Page::Networks,
                 cx,
             ));
@@ -293,11 +293,12 @@ impl Whaler {
         let has_data = cpu_vec.iter().any(|v| *v > 0.001) || mem_vec.iter().any(|v| *v > 0);
         let samples = cpu_vec.len();
         let refresh_note = if self.config.refresh_secs == 0 {
-            "自动刷新已关闭 · 使用 Ctrl R 手动刷新".to_string()
+            t("自动刷新已关闭 · 使用 Ctrl R 手动刷新").to_string()
         } else {
-            format!(
-                "每 {} 秒自动刷新 · 保留最近 {samples} 次采样",
-                self.config.refresh_secs
+            tf!(
+                "每 {} 秒自动刷新 · 保留最近 {} 次采样",
+                self.config.refresh_secs,
+                samples
             )
         };
         let mut chart_area = div().relative().flex_1().min_h(px(150.)).w_full();
@@ -318,13 +319,13 @@ impl Whaler {
                             .text_size(px(12.5))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(theme::muted())
-                            .child("暂无运行中容器的资源数据"),
+                            .child(t("暂无运行中容器的资源数据")),
                     )
                     .child(
                         div()
                             .text_size(px(11.))
                             .text_color(theme::faint())
-                            .child("启动容器后，这里会绘制 CPU 与内存的实时趋势"),
+                            .child(t("启动容器后，这里会绘制 CPU 与内存的实时趋势")),
                     ),
             );
         }
@@ -350,13 +351,13 @@ impl Whaler {
                                     .text_size(px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(theme::text())
-                                    .child("资源趋势"),
+                                    .child(t("资源趋势")),
                             )
                             .child(
                                 div()
                                     .text_size(px(11.))
                                     .text_color(theme::faint())
-                                    .child(format!("当前运行中容器 {} 个", sn.stats.len())),
+                                    .child(tf!("当前运行中容器 {} 个", sn.stats.len())),
                             ),
                     )
                     .child(
@@ -395,7 +396,7 @@ impl Whaler {
                                         div()
                                             .text_size(px(11.5))
                                             .text_color(theme::muted())
-                                            .child("内存"),
+                                            .child(t("内存")),
                                     )
                                     .child(
                                         div()
@@ -418,7 +419,7 @@ impl Whaler {
                     .text_size(px(10.5))
                     .text_color(theme::faint())
                     .child(refresh_note)
-                    .child(format!(
+                    .child(tf!(
                         "最后更新 {}",
                         self.last_updated
                             .map(relative_from_epoch)
@@ -443,11 +444,11 @@ impl Whaler {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
-                            .child("引擎信息"),
+                            .child(t("引擎信息")),
                     )
                     .child(pill(
                         profile.kind.display(),
-                        rgb(profile.kind.accent()),
+                        theme::engine_color(profile.kind),
                         theme::surface2(),
                     )),
             )
@@ -457,35 +458,35 @@ impl Whaler {
                     .grid_cols(2)
                     .gap(px(11.))
                     .w_full()
-                    .child(mini_info("版本", info.version.clone()))
+                    .child(mini_info(t("版本"), info.version.clone()))
                     .child(mini_info(
-                        "运行环境",
+                        t("运行环境"),
                         if info.os.is_empty() {
-                            "未知".into()
+                            t("未知").into()
                         } else {
                             info.os.clone()
                         },
                     ))
-                    .child(mini_info("架构", info.arch.clone()))
+                    .child(mini_info(t("架构"), info.arch.clone()))
                     .child(mini_info(
-                        "计算资源",
+                        t("计算资源"),
                         format!("{} vCPU · {}", info.cpus, format_bytes(info.mem_total)),
                     ))
-                    .child(mini_info("存储驱动", info.driver.clone()))
+                    .child(mini_info(t("存储驱动"), info.driver.clone()))
                     .child(mini_info("Cgroup", info.cgroup.clone()))
-                    .child(mini_info("运行时", info.runtime.clone()))
-                    .child(mini_info("日志驱动", info.log_driver.clone()))
-                    .child(mini_info("网络后端", info.network_backend.clone()))
-                    .child(mini_info("主机名", info.hostname.clone()))
+                    .child(mini_info(t("运行时"), info.runtime.clone()))
+                    .child(mini_info(t("日志驱动"), info.log_driver.clone()))
+                    .child(mini_info(t("网络后端"), info.network_backend.clone()))
+                    .child(mini_info(t("主机名"), info.hostname.clone()))
                     .child(mini_info(
-                        "隔离模式",
+                        t("隔离模式"),
                         if info.rootless {
-                            "Rootless 无根".into()
+                            t("Rootless 无根").into()
                         } else {
                             "Rootful".into()
                         },
                     ))
-                    .child(mini_info("内核", info.kernel.clone())),
+                    .child(mini_info(t("内核"), info.kernel.clone())),
             )
             .child(div().w_full().h(px(1.)).bg(theme::border()))
             .child(
@@ -520,8 +521,8 @@ impl Whaler {
             clist = clist.child(empty_state(
                 "container",
                 theme::blue(),
-                "还没有容器",
-                "从右侧模板一键启动，或点击「运行容器」从任意镜像创建",
+                t("还没有容器"),
+                t("从右侧模板一键启动，或点击「运行容器」从任意镜像创建"),
             ));
         } else {
             for (i, c) in sn.containers.iter().take(5).enumerate() {
@@ -649,10 +650,10 @@ impl Whaler {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
-                            .child("容器概览"),
+                            .child(t("容器概览")),
                     )
                     .child(
-                        btn_ghost_sm("dash-all-containers", Some("chevron-right"), "全部容器")
+                        btn_ghost_sm("dash-all-containers", Some("chevron-right"), t("全部容器"))
                             .on_click(
                                 cx.listener(|this, _, _, cx| this.navigate(Page::Containers, cx)),
                             ),
@@ -698,14 +699,14 @@ impl Whaler {
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(theme::text())
                                     .truncate()
-                                    .child(p.name.clone()),
+                                    .child(crate::i18n::tr(&p.name).to_string()),
                             )
                             .child(
                                 div()
                                     .text_size(px(10.5))
                                     .text_color(theme::faint())
                                     .truncate()
-                                    .child(p.description.clone()),
+                                    .child(crate::i18n::tr(&p.description).to_string()),
                             ),
                     )
                     .child(
@@ -728,7 +729,9 @@ impl Whaler {
                     .py(px(14.))
                     .text_size(px(11.5))
                     .text_color(theme::faint())
-                    .child("还没有启动模板。运行容器时勾选「保存为启动模板」即可创建。"),
+                    .child(t(
+                        "还没有启动模板。运行容器时勾选「保存为启动模板」即可创建。",
+                    )),
             );
         }
         let templates_card = card_pad()
@@ -745,12 +748,11 @@ impl Whaler {
                             .text_size(px(14.))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(theme::text())
-                            .child("快速启动模板"),
+                            .child(t("快速启动模板")),
                     )
                     .child(
-                        btn_ghost_sm("dash-tpl-manage", Some("settings"), "管理").on_click(
-                            cx.listener(|this, _, _, cx| this.navigate(Page::Settings, cx)),
-                        ),
+                        btn_ghost_sm("dash-tpl-manage", Some("settings"), t("管理"))
+                            .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx))),
                     ),
             )
             .child(templates_col);
@@ -775,9 +777,9 @@ impl Whaler {
                         6.,
                     ))
                     .child(if self.events_following {
-                        "正在监听引擎事件，启动或停止一个容器试试"
+                        t("正在监听引擎事件，启动或停止一个容器试试")
                     } else {
-                        "事件流已暂停，可在「事件流」页面恢复"
+                        t("事件流已暂停，可在「事件流」页面恢复")
                     }),
             );
         } else {
@@ -866,7 +868,7 @@ impl Whaler {
                                     .text_size(px(14.))
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(theme::text())
-                                    .child("最近事件"),
+                                    .child(t("最近事件")),
                             )
                             .child(dot(
                                 if self.events_following {
@@ -878,9 +880,10 @@ impl Whaler {
                             )),
                     )
                     .child(
-                        btn_ghost_sm("dash-all-events", Some("chevron-right"), "事件流").on_click(
-                            cx.listener(|this, _, _, cx| this.navigate(Page::Events, cx)),
-                        ),
+                        btn_ghost_sm("dash-all-events", Some("chevron-right"), t("事件流"))
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.navigate(Page::Events, cx)),
+                            ),
                     ),
             )
             .child(ev_col);

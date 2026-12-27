@@ -1,4 +1,6 @@
 use super::models::*;
+use crate::i18n::t;
+use crate::tf;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::process::{Command, Stdio};
@@ -26,9 +28,10 @@ pub fn run_raw(profile: &Profile, args: &[String]) -> Result<String, String> {
         .stdin(Stdio::null())
         .output()
         .map_err(|e| {
-            format!(
+            tf!(
                 "无法执行 `{}`：{}。请确认已安装并在 PATH 中，或在「设置」中修改引擎路径。",
-                profile.binary, e
+                profile.binary,
+                e
             )
         })?;
     if output.status.success() {
@@ -40,7 +43,10 @@ pub fn run_raw(profile: &Profile, args: &[String]) -> Result<String, String> {
         let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
         let msg = if !stderr.is_empty() { stderr } else { stdout };
         Err(if msg.is_empty() {
-            format!("命令执行失败（退出码 {:?}）", output.status.code())
+            tf!(
+                "命令执行失败（退出码 {}）",
+                format!("{:?}", output.status.code())
+            )
         } else {
             msg
         })
@@ -203,12 +209,12 @@ pub fn engine_info(profile: &Profile) -> EngineInfo {
     let result = match profile.kind {
         EngineKind::Docker => run_owned(profile, vec![s("info"), s("--format"), s("{{json .}}")])
             .and_then(|out| {
-                parse_json_object(&out).ok_or_else(|| "无法解析 `docker info` 输出".to_string())
+                parse_json_object(&out).ok_or_else(|| t("无法解析 `docker info` 输出").to_string())
             })
             .map(|v| parse_docker_info(&v, &mut info)),
         EngineKind::Podman => run_owned(profile, vec![s("info"), s("--format"), s("json")])
             .and_then(|out| {
-                parse_json_object(&out).ok_or_else(|| "无法解析 `podman info` 输出".to_string())
+                parse_json_object(&out).ok_or_else(|| t("无法解析 `podman info` 输出").to_string())
             })
             .map(|v| parse_podman_info(&v, &mut info)),
     };
@@ -737,7 +743,7 @@ pub fn inspect_container(
     let v = parse_json_stream(&out)
         .into_iter()
         .next()
-        .ok_or_else(|| "inspect 未返回数据".to_string())?;
+        .ok_or_else(|| t("inspect 未返回数据").to_string())?;
     let mut d = parse_container_detail(&v, &out);
     d.ports = merge_baseline_ports(d.ports, baseline_ports);
     Ok(d)
@@ -976,7 +982,7 @@ fn parse_container_detail(v: &Value, raw_out: &str) -> ContainerDetail {
         user: {
             let u = vstr(&config, "User");
             if u.is_empty() {
-                "root (默认)".into()
+                t("root (默认)").into()
             } else {
                 u
             }
@@ -1140,7 +1146,7 @@ pub fn disk_usage(profile: &Profile) -> Result<Vec<DiskUsageRow>, String> {
             if !rows.iter().any(|r| r.kind == "Build Cache") {
                 rows.push(DiskUsageRow {
                     kind: "Build Cache".into(),
-                    label: "构建缓存".into(),
+                    label: t("构建缓存").into(),
                     ..Default::default()
                 });
             }
@@ -1159,7 +1165,7 @@ pub fn disk_usage(profile: &Profile) -> Result<Vec<DiskUsageRow>, String> {
             if !rows.iter().any(|r| r.kind == "Build Cache") {
                 rows.push(DiskUsageRow {
                     kind: "Build Cache".into(),
-                    label: "构建缓存".into(),
+                    label: t("构建缓存").into(),
                     ..Default::default()
                 });
             }
@@ -1171,10 +1177,10 @@ pub fn disk_usage(profile: &Profile) -> Result<Vec<DiskUsageRow>, String> {
 fn row_from_df(v: &Value) -> DiskUsageRow {
     let kind = vstr(v, "Type");
     let label = match kind.as_str() {
-        "Images" => "镜像",
-        "Containers" => "容器",
-        "Local Volumes" => "数据卷",
-        "Build Cache" => "构建缓存",
+        "Images" => t("镜像"),
+        "Containers" => t("容器"),
+        "Local Volumes" => t("数据卷"),
+        "Build Cache" => t("构建缓存"),
         other => other,
     }
     .to_string();
@@ -1314,7 +1320,7 @@ pub fn inspect_image(profile: &Profile, id: &str) -> Result<ImageDetail, String>
     let v = parse_json_stream(&out)
         .into_iter()
         .next()
-        .ok_or_else(|| "image inspect 未返回数据".to_string())?;
+        .ok_or_else(|| t("image inspect 未返回数据").to_string())?;
     let config = v.get("Config").cloned().unwrap_or(Value::Null);
     let exposure = config
         .get("ExposedPorts")
@@ -1367,7 +1373,7 @@ pub fn remove_image(profile: &Profile, target: &str, force: bool) -> Result<Stri
     args.push(arg(target));
     let out = run_owned(profile, args)?;
     Ok(if out.trim().is_empty() {
-        "镜像已删除".into()
+        t("镜像已删除").into()
     } else {
         summarize_lines(&out, 3)
     })
@@ -1375,7 +1381,7 @@ pub fn remove_image(profile: &Profile, target: &str, force: bool) -> Result<Stri
 
 pub fn tag_image(profile: &Profile, source: &str, new_ref: &str) -> Result<String, String> {
     run_owned(profile, vec![s("tag"), arg(source), arg(new_ref.trim())])?;
-    Ok(format!("已标记为 {new_ref}"))
+    Ok(tf!("已标记为 {}", new_ref))
 }
 
 fn summarize_lines(text: &str, max: usize) -> String {
@@ -1385,7 +1391,7 @@ fn summarize_lines(text: &str, max: usize) -> String {
         .filter(|l| !l.is_empty() && !l.starts_with("Digest:") && !l.starts_with("Status:"))
         .collect();
     if lines.is_empty() {
-        return "完成".into();
+        return t("完成").into();
     }
     let take = lines.len().min(max);
     let mut out = lines[lines.len() - take..].join("\n");
@@ -1506,7 +1512,7 @@ pub fn create_volume(
     }
     args.push(arg(name.trim()));
     let out = run_owned(profile, args)?;
-    Ok(format!("已创建数据卷 {}", out.trim()))
+    Ok(tf!("已创建数据卷 {}", out.trim()))
 }
 
 pub fn remove_volume(profile: &Profile, name: &str, force: bool) -> Result<String, String> {
@@ -1517,7 +1523,7 @@ pub fn remove_volume(profile: &Profile, name: &str, force: bool) -> Result<Strin
     args.push(arg(name));
     let out = run_owned(profile, args)?;
     Ok(if out.trim().is_empty() {
-        "数据卷已删除".into()
+        t("数据卷已删除").into()
     } else {
         out.trim().to_string()
     })
@@ -1698,13 +1704,13 @@ pub fn create_network(
     }
     args.push(arg(name.trim()));
     let out = run_owned(profile, args)?;
-    Ok(format!("已创建网络 {}", out.trim()))
+    Ok(tf!("已创建网络 {}", out.trim()))
 }
 
 pub fn remove_network(profile: &Profile, name: &str) -> Result<String, String> {
     let out = run_owned(profile, vec![s("network"), s("rm"), arg(name)])?;
     Ok(if out.trim().is_empty() {
-        "网络已删除".into()
+        t("网络已删除").into()
     } else {
         out.trim().to_string()
     })
@@ -1772,7 +1778,7 @@ pub fn create_pod(
     share: &str,
 ) -> Result<String, String> {
     if !profile.kind.supports_pods() {
-        return Err("Docker 引擎不支持 Pod，Pod 功能仅适用于 Podman。".into());
+        return Err(t("Docker 引擎不支持 Pod，Pod 功能仅适用于 Podman。").into());
     }
     let mut args = vec![s("pod"), s("create"), s("--name"), arg(name.trim())];
     if !share.trim().is_empty() {
@@ -1784,20 +1790,20 @@ pub fn create_pod(
         args.push(arg(p));
     }
     let out = run_owned(profile, args)?;
-    Ok(format!("已创建 Pod {}", out.trim()))
+    Ok(tf!("已创建 Pod {}", out.trim()))
 }
 
 pub fn pod_action(profile: &Profile, id: &str, verb: &str) -> Result<String, String> {
     if !profile.kind.supports_pods() {
-        return Err("Docker 引擎不支持 Pod。".into());
+        return Err(t("Docker 引擎不支持 Pod。").into());
     }
     run_owned(profile, vec![s("pod"), arg(verb), arg(id)])?;
-    Ok(format!("Pod 已{}", verb_label(verb)))
+    Ok(tf!("Pod 已{}", verb_done_label(verb)))
 }
 
 pub fn remove_pod(profile: &Profile, id: &str, force: bool) -> Result<String, String> {
     if !profile.kind.supports_pods() {
-        return Err("Docker 引擎不支持 Pod。".into());
+        return Err(t("Docker 引擎不支持 Pod。").into());
     }
     let mut args = vec![s("pod"), s("rm")];
     if force {
@@ -1805,7 +1811,7 @@ pub fn remove_pod(profile: &Profile, id: &str, force: bool) -> Result<String, St
     }
     args.push(arg(id));
     run_owned(profile, args)?;
-    Ok("Pod 已删除".into())
+    Ok(t("Pod 已删除").into())
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1817,10 +1823,10 @@ pub fn container_action(profile: &Profile, id: &str, verb: &str) -> Result<Strin
         verb,
         "start" | "stop" | "restart" | "pause" | "unpause" | "kill"
     ) {
-        return Err(format!("不支持的容器操作：{verb}"));
+        return Err(tf!("不支持的容器操作：{}", verb));
     }
     run_owned(profile, vec![arg(verb), arg(id)])?;
-    Ok(format!("容器已{}", verb_label(verb)))
+    Ok(tf!("容器已{}", verb_done_label(verb)))
 }
 
 pub fn remove_container(profile: &Profile, id: &str, force: bool) -> Result<String, String> {
@@ -1830,12 +1836,12 @@ pub fn remove_container(profile: &Profile, id: &str, force: bool) -> Result<Stri
     }
     args.push(arg(id));
     run_owned(profile, args)?;
-    Ok("容器已删除".into())
+    Ok(t("容器已删除").into())
 }
 
 pub fn rename_container(profile: &Profile, id: &str, new_name: &str) -> Result<String, String> {
     run_owned(profile, vec![s("rename"), arg(id), arg(new_name.trim())])?;
-    Ok(format!("容器已重命名为 {new_name}"))
+    Ok(tf!("容器已重命名为 {}", new_name))
 }
 
 /// Run an action over many containers, collecting per-item failures.
@@ -1859,28 +1865,43 @@ pub fn bulk_container_action(
         }
     }
     if errors.is_empty() {
-        Ok(format!("已对 {ok} 个容器执行「{}」", verb_label(verb)))
+        Ok(tf!("已对 {} 个容器执行「{}」", ok, verb_label(verb)))
     } else if ok == 0 {
-        Err(format!("全部失败：{}", errors.join("；")))
+        Err(tf!("全部失败：{}", errors.join(t("；"))))
     } else {
-        Err(format!(
-            "成功 {ok} 个，失败 {} 个：{}",
+        Err(tf!(
+            "成功 {} 个，失败 {} 个：{}",
+            ok,
             errors.len(),
-            errors.join("；")
+            errors.join(t("；"))
         ))
     }
 }
 
 pub fn verb_label(verb: &str) -> &'static str {
     match verb {
-        "start" => "启动",
-        "stop" => "停止",
-        "restart" => "重启",
-        "pause" => "暂停",
-        "unpause" => "恢复",
-        "kill" => "强制终止",
-        "remove" | "rm" => "删除",
-        _ => "操作",
+        "start" => t("启动"),
+        "stop" => t("停止"),
+        "restart" => t("重启"),
+        "pause" => t("暂停"),
+        "unpause" => t("恢复"),
+        "kill" => t("强制终止"),
+        "remove" | "rm" => t("删除"),
+        _ => t("操作"),
+    }
+}
+
+/// Past-tense label used in completion messages such as "Container Started".
+pub fn verb_done_label(verb: &str) -> &'static str {
+    match verb {
+        "start" => t("已启动"),
+        "stop" => t("已停止"),
+        "restart" => t("已重启"),
+        "pause" => t("已暂停"),
+        "unpause" => t("已恢复"),
+        "kill" => t("已强制终止"),
+        "remove" | "rm" => t("已删除"),
+        _ => t("已操作"),
     }
 }
 
@@ -1894,7 +1915,7 @@ pub fn first_line(s: &str) -> String {
 
 pub fn run_container(profile: &Profile, spec: &RunSpec) -> Result<String, String> {
     if spec.image.trim().is_empty() {
-        return Err("请填写镜像名称，例如 nginx:alpine".into());
+        return Err(t("请填写镜像名称，例如 nginx:alpine").into());
     }
     let out = run_owned(profile, spec.args())?;
     Ok(out.trim().to_string())
@@ -1920,7 +1941,7 @@ pub fn container_top(profile: &Profile, id: &str) -> Result<String, String> {
 pub fn exec_in_container(profile: &Profile, id: &str, command: &str) -> Result<String, String> {
     let command = command.trim();
     if command.is_empty() {
-        return Err("请输入要执行的命令".into());
+        return Err(t("请输入要执行的命令").into());
     }
     let out = run_owned(
         profile,
@@ -1957,12 +1978,12 @@ impl PruneKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            PruneKind::Containers => "已停止容器",
-            PruneKind::ImagesDangling => "悬空镜像",
-            PruneKind::ImagesUnused => "未使用镜像",
-            PruneKind::Volumes => "未使用数据卷",
-            PruneKind::Networks => "未使用网络",
-            PruneKind::BuildCache => "构建缓存",
+            PruneKind::Containers => t("已停止容器"),
+            PruneKind::ImagesDangling => t("悬空镜像"),
+            PruneKind::ImagesUnused => t("未使用镜像"),
+            PruneKind::Volumes => t("未使用数据卷"),
+            PruneKind::Networks => t("未使用网络"),
+            PruneKind::BuildCache => t("构建缓存"),
         }
     }
 }
@@ -1980,7 +2001,7 @@ pub fn prune(profile: &Profile, kind: PruneKind) -> Result<String, String> {
         .collect();
     if reclaimed.is_empty() {
         Ok(if out.trim().is_empty() {
-            "清理完成".into()
+            t("清理完成").into()
         } else {
             summarize_lines(&out, 3)
         })
@@ -1994,8 +2015,8 @@ pub fn prune_many(profile: &Profile, kinds: &[PruneKind]) -> Result<String, Stri
     let mut errors = vec![];
     for kind in kinds {
         match prune(profile, *kind) {
-            Ok(msg) => summary.push(format!("{}：{}", kind.label(), first_line(&msg))),
-            Err(e) => errors.push(format!("{}：{}", kind.label(), first_line(&e))),
+            Ok(msg) => summary.push(tf!("{}：{}", kind.label(), first_line(&msg))),
+            Err(e) => errors.push(tf!("{}：{}", kind.label(), first_line(&e))),
         }
     }
     if errors.is_empty() {
@@ -2003,10 +2024,10 @@ pub fn prune_many(profile: &Profile, kinds: &[PruneKind]) -> Result<String, Stri
     } else if summary.is_empty() {
         Err(errors.join("\n"))
     } else {
-        Err(format!(
+        Err(tf!(
             "{}\n失败：{}",
             summary.join("\n"),
-            errors.join("；")
+            errors.join(t("；"))
         ))
     }
 }
@@ -2023,42 +2044,42 @@ pub fn fetch_snapshot(profile: &Profile) -> Snapshot {
             snap.info
                 .error
                 .clone()
-                .unwrap_or_else(|| "引擎未连接".into()),
+                .unwrap_or_else(|| t("引擎未连接").into()),
         );
         return snap;
     }
 
     match list_containers(profile) {
         Ok(c) => snap.containers = c,
-        Err(e) => snap.errors.push(format!("容器：{}", first_line(&e))),
+        Err(e) => snap.errors.push(tf!("容器：{}", first_line(&e))),
     }
     match list_images(profile) {
         Ok(i) => snap.images = i,
-        Err(e) => snap.errors.push(format!("镜像：{}", first_line(&e))),
+        Err(e) => snap.errors.push(tf!("镜像：{}", first_line(&e))),
     }
     match list_volumes(profile) {
         Ok(v) => snap.volumes = v,
-        Err(e) => snap.errors.push(format!("数据卷：{}", first_line(&e))),
+        Err(e) => snap.errors.push(tf!("数据卷：{}", first_line(&e))),
     }
     match list_networks(profile) {
         Ok(n) => snap.networks = n,
-        Err(e) => snap.errors.push(format!("网络：{}", first_line(&e))),
+        Err(e) => snap.errors.push(tf!("网络：{}", first_line(&e))),
     }
     if profile.kind.supports_pods() {
         match list_pods(profile) {
             Ok(p) => snap.pods = p,
-            Err(e) => snap.errors.push(format!("Pod：{}", first_line(&e))),
+            Err(e) => snap.errors.push(tf!("Pod：{}", first_line(&e))),
         }
     }
     if snap.containers.iter().any(|c| c.is_running()) {
         match list_stats(profile) {
             Ok(st) => snap.stats = st,
-            Err(e) => snap.errors.push(format!("资源统计：{}", first_line(&e))),
+            Err(e) => snap.errors.push(tf!("资源统计：{}", first_line(&e))),
         }
     }
     match disk_usage(profile) {
         Ok(d) => snap.disk = d,
-        Err(e) => snap.errors.push(format!("磁盘占用：{}", first_line(&e))),
+        Err(e) => snap.errors.push(tf!("磁盘占用：{}", first_line(&e))),
     }
     snap
 }

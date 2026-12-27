@@ -1,4 +1,5 @@
 use super::models::{AppConfig, EngineKind, Profile, RunSpec};
+use crate::tf;
 use std::fs;
 use std::path::PathBuf;
 
@@ -23,7 +24,7 @@ pub fn load_config() -> AppConfig {
             cfg
         }
         Err(e) => {
-            eprintln!("[whaler] 配置文件解析失败，使用默认配置：{e}");
+            eprintln!("[whaler] {}", tf!("配置文件解析失败，使用默认配置：{}", e));
             let backup = config_dir().join("config.invalid.json");
             let _ = fs::write(backup, text);
             AppConfig::default()
@@ -56,9 +57,9 @@ fn sanitize(cfg: &mut AppConfig) {
 
 pub fn save_config(cfg: &AppConfig) -> Result<(), String> {
     let dir = config_dir();
-    fs::create_dir_all(&dir).map_err(|e| format!("无法创建配置目录 {}：{e}", dir.display()))?;
+    fs::create_dir_all(&dir).map_err(|e| tf!("无法创建配置目录 {}：{}", dir.display(), e))?;
     let text = serde_json::to_string_pretty(cfg).map_err(|e| e.to_string())?;
-    fs::write(config_path(), text).map_err(|e| format!("无法写入配置：{e}"))
+    fs::write(config_path(), text).map_err(|e| tf!("无法写入配置：{}", e))
 }
 
 pub fn new_profile(name: &str, kind: EngineKind, binary: &str, args: &str) -> Profile {
@@ -75,7 +76,7 @@ pub fn new_profile(name: &str, kind: EngineKind, binary: &str, args: &str) -> Pr
     Profile {
         id,
         name: if name.trim().is_empty() {
-            format!("{} 连接", kind.display())
+            tf!("{} 连接", kind.display())
         } else {
             name.trim().to_string()
         },
@@ -114,6 +115,31 @@ mod tests {
         assert_eq!(p.binary, "docker");
         assert_eq!(p.args, vec!["--context", "prod", "--tlsverify"]);
         assert!(p.id.starts_with("docker-"));
+    }
+
+    #[test]
+    fn legacy_config_defaults_theme_and_language() {
+        let legacy = r#"{
+            "profiles": [{"id":"docker-local","name":"Local Docker","kind":"docker","binary":"docker","args":[],"enabled":true}],
+            "active_profile": "docker-local",
+            "refresh_secs": 5,
+            "presets": []
+        }"#;
+        let cfg: AppConfig = serde_json::from_str(legacy).unwrap();
+        assert_eq!(cfg.theme, crate::theme::ThemeMode::System);
+        assert_eq!(cfg.language, crate::i18n::LanguageMode::System);
+
+        let explicit = r#"{
+            "profiles": [{"id":"docker-local","name":"Local Docker","kind":"docker","binary":"docker","args":[],"enabled":true}],
+            "active_profile": "docker-local",
+            "refresh_secs": 5,
+            "presets": [],
+            "theme": "light",
+            "language": "en"
+        }"#;
+        let cfg: AppConfig = serde_json::from_str(explicit).unwrap();
+        assert_eq!(cfg.theme, crate::theme::ThemeMode::Light);
+        assert_eq!(cfg.language, crate::i18n::LanguageMode::En);
     }
 
     #[test]

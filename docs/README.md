@@ -2,7 +2,7 @@
 
 **English** | [简体中文](zh-CN/README.md)
 
-This directory contains the complete, long-form documentation for **Whaler v0.1.0**. The documentation is maintained in two languages, while the application UI is currently Simplified Chinese only.
+This directory contains the complete, long-form documentation for **Whaler v0.1.0**. Both the documentation and the application UI support English and Simplified Chinese; the app also supports dark and light themes (both follow the system by default).
 
 | Language | Index | Contents |
 | --- | --- | --- |
@@ -27,7 +27,7 @@ This directory contains the complete, long-form documentation for **Whaler v0.1.
 
 ## Conventions used in the docs
 
-- **UI labels** are quoted in Simplified Chinese with an English gloss, for example “运行容器 *(Run container)*”. This reflects the current UI language and avoids inventing translations that do not exist in the app.
+- **UI labels** are documented as the Simplified Chinese label with its English gloss, for example “运行容器 *(Run container)*”. The app displays the Chinese or English label depending on the interface language setting, so both forms map directly to the UI.
 - **Commands** are shown for the active profile. `docker` and `podman` are usually interchangeable in the same position; where an operation is Podman-only (for example Pods) this is stated explicitly.
 - **Version:** the docs describe v0.1.0. If code and docs diverge, the code and its tests are the source of truth — please open an issue or PR.
 - **Contributing to docs:** update both `en/` and `zh-CN/` in the same change whenever behavior changes.
@@ -36,4 +36,4 @@ This directory contains the complete, long-form documentation for **Whaler v0.1.
 
 - Root READMEs are short tours in English and Chinese; every root README links to the other language at the top.
 - Detailed documentation lives under `docs/en/` and `docs/zh-CN/` with mirroring file names.
-- Application UI localization is intentionally **not** part of v0.1.x; documentation remains bilingual regardless.
+- The application UI supports **Follow system / Simplified Chinese / English** and **Follow system / Dark / Light**; both preferences are persisted in `config.json` and can be changed from the standalone Settings dialog.
