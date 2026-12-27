@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/hero.png" alt="Whaler — Docker and Podman container cockpit" width="400">
+</p>
+
 **English** | [简体中文](README.zh-CN.md)
 
 # Whaler · Container Cockpit
@@ -170,7 +174,8 @@ cargo test --test live_engines -- --ignored --nocapture
 - Application code: **Apache-2.0** — see [LICENSE](LICENSE).
 - [GPUI](https://github.com/zed-industries/gpui): Apache-2.0.
 - Icons: [Lucide](https://lucide.dev) — ISC License.
-- Whale mark: adapted from [Twemoji](https://github.com/jdecked/twemoji) `1F433` — CC-BY 4.0.
+- Whale glyph in the interface (`assets/icons/whale.svg`): adapted from [Twemoji](https://github.com/jdecked/twemoji) `1F433` — CC-BY 4.0.
+- Application icon and README hero artwork: custom Whaler artwork in `assets/app-icon.png` and `docs/images/hero.png`.
 - Fonts: IBM Plex Sans and JetBrains Mono — SIL Open Font License 1.1.
 
 For complete details, see the [Chinese README](README.zh-CN.md) and the documentation index under [`docs/`](docs/README.md).

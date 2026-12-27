@@ -223,6 +223,7 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 - `assets.rs` includes the generated file, implements `AssetSource`, and provides `icon(name) -> Svg`. `icon()` uses `svg().data(bytes)` when found, otherwise `svg().path(path)`; it sets `.flex_none().text_color(theme::text())`.
 - **Tint rule:** set `.text_color(color)` directly on the `Svg` (or accept the default neutral color). Do not rely on a parent’s `text_color` to tint an icon. This is a GPUI `Svg` behavior, not a design choice.
 - **SVG shape:** icons are rendered as alpha masks and tinted. Use monochrome silhouettes; Lucide icons use a black stroke with no fill. The whale mark is a multi-color Twemoji silhouette rendered as a mask.
+- **Application icon:** `assets/app-icon.png` (1024 px master), `assets/app-icon-256.png` (embedded via `include_bytes!` in `assets.rs`), `assets/app-icon.ico`, `assets/app-icon.icns`, and `assets/linux/icons/hicolor/<size>x<size>/apps/whaler.png`. `brand_mark` renders the embedded PNG with `img()`; `WindowOptions.icon` receives the decoded RGBA from `assets::window_icon()` on X11. On Wayland the icon comes from `assets/linux/whaler.desktop` plus the hicolor theme installed by `scripts/install-linux.sh`.
 - Existing icon names are referenced as string literals in views; there is no compile-time check that a name exists. A missing name falls back to `svg().path(...)`, which returns no bytes from `Assets`, so the icon silently renders nothing. Double-check names when adding icons.
 
 ### Fonts
@@ -337,8 +338,8 @@ There is no CI workflow checked in yet. A minimal pipeline would run `cargo fmt 
 
 ## 11. Documentation workflow
 
-- **Languages:** keep `README.md` (English, default) and `README.zh-CN.md` (Chinese) in sync, each linking to the other at the very top. Detailed guides live under `docs/en/` and `docs/zh-CN/` with identical file names (`user-guide.md`, `security-and-updates.md`, `architecture.md`, `development.md`, `roadmap.md`).
+- **Languages:** keep `README.md` (English, default) and `README.zh-CN.md` (Chinese) in sync, each with the centered hero artwork at the very top followed by the language link. Detailed guides live under `docs/en/` and `docs/zh-CN/` with identical file names (`user-guide.md`, `security-and-updates.md`, `architecture.md`, `development.md`, `roadmap.md`).
 - **Hubs:** `docs/README.md` is the top-level documentation hub; `docs/en/README.md` and `docs/zh-CN/README.md` are language-specific tables of contents.
-- **Screenshots:** stored in `docs/screenshots/` and referenced relatively from docs (`../screenshots/<name>.png`) and from root READMEs (`docs/screenshots/<name>.png`). Refresh screenshots when UI layout changes.
+- **Screenshots:** stored in `docs/screenshots/` and referenced relatively from docs (`../screenshots/<name>.png`) and from root READMEs (`docs/screenshots/<name>.png`). Refresh screenshots when UI layout changes. README hero artwork lives at `docs/images/hero.png`.
 - **UI labels in English docs:** quote the Simplified Chinese label and add an English gloss in parentheses or italics; both forms correspond to labels the app can display depending on the language setting.
 - **Versioning:** docs describe the current released version in the repository. When making a breaking change, update docs, code, tests, and (if applicable) the roadmap in one commit.

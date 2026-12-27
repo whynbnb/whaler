@@ -5,10 +5,18 @@ use std::borrow::Cow;
 
 include!(concat!(env!("OUT_DIR"), "/embedded_icons.rs"));
 
+/// Embedded application icon (256 px PNG) used for the in-app brand mark and
+/// decoded into an RGBA buffer for the X11 window icon.
+pub const APP_ICON_ASSET: &str = "branding/app-icon.png";
+pub const APP_ICON_PNG: &[u8] = include_bytes!("../assets/app-icon-256.png");
+
 pub struct Assets;
 
 impl AssetSource for Assets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
+        if path == APP_ICON_ASSET {
+            return Ok(Some(Cow::Borrowed(APP_ICON_PNG)));
+        }
         Ok(embedded_asset(path).map(Cow::Borrowed))
     }
 
@@ -33,6 +41,18 @@ pub fn load_fonts(cx: &gpui::App) {
     ];
     if let Err(err) = cx.text_system().add_fonts(fonts) {
         eprintln!("[whaler] failed to load embedded fonts: {err:#}");
+    }
+}
+
+/// Decode the embedded app icon for the native window icon (X11 `_NET_WM_ICON`).
+/// Wayland compositors map `app_id = "whaler"` to `whaler.desktop` instead.
+pub fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
+    match image::load_from_memory_with_format(APP_ICON_PNG, image::ImageFormat::Png) {
+        Ok(icon) => Some(std::sync::Arc::new(icon.to_rgba8())),
+        Err(err) => {
+            log::warn!("failed to decode embedded app icon: {err}");
+            None
+        }
     }
 }
 

@@ -3,8 +3,8 @@ use crate::backend::models::EngineKind;
 use crate::input::TextInput;
 use crate::theme;
 use gpui::{
-    AnyElement, Div, ElementId, Entity, FontWeight, Rgba, SharedString, Stateful, div,
-    linear_color_stop, linear_gradient, prelude::*, px,
+    AnyElement, Div, ElementId, Entity, FontWeight, ObjectFit, Rgba, SharedString, Stateful, div,
+    img, prelude::*, px,
 };
 
 pub fn brand_mark(size: f32) -> Div {
@@ -14,17 +14,10 @@ pub fn brand_mark(size: f32) -> Div {
         .justify_center()
         .flex_none()
         .size(px(size))
-        .rounded(px(size * 0.29))
-        .bg(linear_gradient(
-            135.,
-            linear_color_stop(theme::accent(), 0.),
-            linear_color_stop(theme::brand_end(), 1.),
-        ))
-        .text_color(theme::brand_ink())
         .child(
-            icon("whale")
-                .size(px(size * 0.68))
-                .text_color(theme::brand_ink()),
+            img(crate::assets::APP_ICON_ASSET)
+                .size(px(size))
+                .object_fit(ObjectFit::Contain),
         )
 }
 

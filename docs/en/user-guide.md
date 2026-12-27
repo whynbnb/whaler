@@ -65,7 +65,7 @@ The first build compiles GPUI and its renderer stack and can take several minute
 
 ### 1.3 Installing on Linux desktops (optional)
 
-`cargo install --path .` installs the `whaler` binary into Cargo’s bin directory. Whaler does not yet ship a desktop entry, icon theme, or distribution packages; you can create your own launcher that runs the binary in your graphical session. Make sure the `PATH` visible to the launcher includes `docker` and/or `podman`.
+`cargo install --path .` installs the `whaler` binary into Cargo’s bin directory. For desktop integration, run `scripts/install-linux.sh` (after `cargo build --release`): it installs the binary to `~/.local/bin`, registers the `whaler.desktop` launcher, and installs the `hicolor` icon theme used by the window/taskbar icon. On X11 the window also receives the icon directly; on Wayland the compositor maps `app_id = whaler` through `whaler.desktop`. Distribution packages are not provided yet. Make sure the launcher’s `PATH` includes `docker` and/or `podman`.
 
 ---
 
@@ -108,7 +108,7 @@ Whaler uses native window decorations and a custom three-layer in-app layout:
 
 ### 3.1 Sidebar (left, 232 px)
 
-- **Brand:** whale mark, “Whaler”, and the “CONTAINER COCKPIT” subtitle.
+- **Brand:** illustrated app icon, “Whaler”, and the “CONTAINER COCKPIT” subtitle.
 - **Engine switcher:** current profile name, engine kind and version (or offline status), and a chevron. Clicking opens an overlay menu listing every profile with a connection dot for the active one, plus **管理引擎连接…** *(Manage engine connections…)*.
 - **工作区 (Workspace) navigation:** 工作台, 容器, 镜像, 数据卷, 网络, 应用栈, and Pods (only when the active engine is Podman). Badges show running/total containers, image/volume/network counts, Compose project count, and Pod count.
 - **洞察与工具 (Insights & tools):** 资源清理, 安全巡检, 镜像更新, 事件流. Badges show the latest audit grade, the number of available image updates, and a green dot while the event stream is following.

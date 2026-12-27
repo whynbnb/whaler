@@ -28,7 +28,7 @@ This document records what Whaler v0.1.0 ships, what it intentionally does not d
 | Application themes | Follow system / Dark (Deep Ocean) / Light (Morning Mist) |
 | Documentation languages | English, Simplified Chinese |
 | Automated tests | Unit tests (26 passing, 1 ignored network test) + opt-in live engine smoke tests |
-| Distribution | Source + `cargo build`; no installers/packages yet |
+| Distribution | Source + `cargo build`; Linux user-level desktop entry/icon installer script; no installers/packages yet |
 
 ## 2. Shipped in 0.1.0
 
@@ -50,6 +50,7 @@ This document records what Whaler v0.1.0 ships, what it intentionally does not d
 - Standalone Settings popup: engine connections, appearance and language selectors, refresh interval, launch templates, and about/config path.
 - Theme switching (System / Dark “Deep Ocean” / Light “Morning Mist”) with live OS appearance following and immediate persistence.
 - Language switching (System / 简体中文 / English) covering UI labels, dialogs, toasts, engine messages, audit findings, update-radar results, and built-in preset names, with eager regeneration of derived results.
+- Illustrated app icon (embedded in-app brand mark, X11 window icon, Linux hicolor theme, Windows ICO, macOS ICNS, README hero artwork) and a user-level `scripts/install-linux.sh` that installs the binary, desktop entry, and icon theme.
 - Bilingual long-form documentation (English / Simplified Chinese) and root READMEs in both languages.
 
 ## 3. Known limitations
@@ -60,7 +61,7 @@ This document records what Whaler v0.1.0 ships, what it intentionally does not d
 - **Translations are hand-maintained and limited to Chinese/English.** The UI uses a source-string-keyed table; there are no plural rules, localized date/number formatting, or additional languages. Some contexts use distinct Chinese source strings to disambiguate English labels.
 - **Switching language regenerates derived data.** It refreshes the snapshot, re-runs an existing audit, and re-scans an existing update radar; already-recorded activity-log entries and toasts keep the language in which they were recorded, and custom profile/preset text is never translated (built-in preset names/descriptions are).
 - **System language is sampled, not watched.** Follow system resolves `sys_locale` at startup and when selected; changing the OS locale while Whaler is running requires reselecting Follow system or restarting. Follow system theme reacts live to window appearance changes.
-- **No desktop integration.** No installers, desktop entry, tray icon, autostart, notifications, or file associations. The window uses native decorations and relies on the window manager for tiling/moving.
+- **Limited desktop integration.** `scripts/install-linux.sh` installs a user-level Linux binary, desktop entry, and `hicolor` icon theme (the app icon ships as PNG, ICO, and ICNS in `assets/`). There are no distribution packages/installers yet, and no tray icon, autostart, notifications, or file associations. The window uses native decorations and relies on the window manager for tiling/moving.
 - **No CLI or headless mode.** Whaler is GUI-only.
 - **Very long single-line input text is clipped.** The custom `TextInput` does not scroll horizontally; normal references and commands fit in practice, but multi-kilobyte single-line values will not be fully visible while editing.
 
@@ -135,7 +136,7 @@ Themes are ordered roughly by expected value. None of these items are guaranteed
 - **Security:** image vulnerability scanning integration (e.g., Trivy/Grype if installed), seccomp/AppArmor/user-namespace checks, audit history and export (JSON/Markdown).
 - **Events/audit:** event triggers (toast/desktop notification for die/OOM/health events), persisted activity log with rotation, diagnostics export bundle.
 - **Networking/volumes:** connect/disconnect containers to networks, volume backup/restore helpers, usage links between volumes/networks and containers.
-- **Cross-platform validation and packaging:** tested macOS/Windows builds (including system theme/locale following), Linux desktop entry/Flatpak/AppImage or distro packages, macOS `.app` bundle, Windows installer.
+- **Cross-platform validation and packaging:** tested macOS/Windows builds (including system theme/locale following), Linux Flatpak/AppImage or distro packages, macOS `.app` bundle, Windows installer.
 
 ### Longer term / exploratory
 - **Engine API backend option:** optional direct Docker/Podman API mode for streaming stats and events without CLI spawn, while retaining CLI compatibility.

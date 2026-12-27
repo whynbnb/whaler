@@ -7,6 +7,7 @@
 - 仓库首页：[README.zh-CN.md](../../README.zh-CN.md) · [English](../../README.md)
 - 文档总索引：[docs/README.md](../README.md)
 - 界面截图：[`../screenshots/`](../screenshots/)
+- README 顶部插画：[`../images/hero.png`](../images/hero.png)
 
 ## 快速信息
 

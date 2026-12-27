@@ -24,6 +24,7 @@ This directory contains the complete, long-form documentation for **Whaler v0.1.
 - [README.md](../README.md) — English landing page
 - [README.zh-CN.md](../README.zh-CN.md) — 简体中文首页
 - [docs/screenshots/](screenshots/) — screenshots used across the READMEs and guides
+- [docs/images/](images/) — README hero artwork
 
 ## Conventions used in the docs
 

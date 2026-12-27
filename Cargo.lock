@@ -6022,6 +6022,7 @@ dependencies = [
  "env_logger",
  "gpui",
  "gpui_platform",
+ "image",
  "log",
  "serde",
  "serde_json",

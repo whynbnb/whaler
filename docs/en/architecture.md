@@ -57,15 +57,19 @@ Non-goals for v0.1.0 include embedded PTY terminals, Compose file parsing/deploy
 ├── LICENSE
 ├── assets/
 │   ├── fonts/                # IBM Plex Sans (Regular/SemiBold/Italic), JetBrains Mono (Regular/Bold)
-│   └── icons/                # Lucide SVGs + whale.svg
-├── docs/                     # Bilingual documentation and screenshots
+│   ├── icons/                # Lucide SVGs + whale.svg
+│   ├── linux/                # whaler.desktop + hicolor icon theme
+│   ├── app-icon.png          # 1024 px master app icon (PNG/ICO/ICNS siblings)
+│   └── app-icon-256.png      # Embedded app icon (in-app brand mark + X11 window icon)
+├── docs/                     # Bilingual documentation, images/hero.png, and screenshots
+├── scripts/install-linux.sh  # User-level Linux install: binary, desktop entry, icon theme
 ├── tests/live_engines.rs     # Ignored live Docker/Podman smoke tests
 └── src/
     ├── main.rs               # Logging, asset source, key bindings, window creation, boot
     ├── lib.rs                # Library module exports (enables unit/integration tests)
     ├── app.rs                # Whaler state, Page/Modal/Drawer/Toast models, root Render impl
     ├── actions.rs            # All state transitions, async tasks, streams, refresh logic
-    ├── assets.rs             # AssetSource, embedded fonts, icon() helper (data-first SVG)
+    ├── assets.rs             # AssetSource, embedded fonts/app icon, icon() helper (data-first SVG)
     ├── theme.rs              # ThemeMode + Deep Ocean / Morning Mist palettes, semantic color tokens, fonts
     ├── i18n.rs               # LanguageMode, t()/tr()/tf! helpers, language resolution
     ├── i18n_en.rs            # Generated sorted English translation table + tests
@@ -276,7 +280,8 @@ Clickable elements always carry an explicit `.id(...)` (GPUI requires an id for 
 - **Icons:** `build.rs` scans `assets/icons/*.svg`, sorts them, and writes `$OUT_DIR/embedded_icons.rs` containing a `match` from `"icons/<name>.svg"` to `include_bytes!(<absolute path>)`. `cargo:rerun-if-changed=assets/icons` triggers regeneration when the directory changes. Adding an icon is just dropping an SVG into the folder and rebuilding.
 - **Asset source:** `Assets` implements `AssetSource` and returns embedded bytes for icon paths. The `icon(name)` helper prefers `gpui::svg().data(bytes)` (rendering directly from bytes) and falls back to `svg().path(...)`; it also applies `.flex_none().text_color(theme::text())`.
 - **Why explicit `text_color` matters:** GPUI’s `Svg` element reads `style.text.color` from its **own** resolved style when painting; icon color is not inherited from a parent `div().text_color(...)` the way text is. `icon()` therefore sets a default color, and call sites use `.text_color(color)` on the `Svg` (or rely on the neutral default for decorative icons). When adding an icon inside a colored tile/button, call `icon(name).size(...).text_color(color)`.
-- **Icon format:** Lucide icons in `assets/icons` are generated with `stroke="#000000"` and `fill="none"`, rendered as alpha masks and tinted by GPUI. The whale mark is a Twemoji SVG used the same way. Monochrome alpha masks mean only silhouette matters; multi-color SVGs will render as single-color masks.
+- **Icon format:** Lucide icons in `assets/icons` are generated with `stroke="#000000"` and `fill="none"`, rendered as alpha masks and tinted by GPUI. The whale mark is a Twemoji SVG used the same way (dashboard watermark). Monochrome alpha masks mean only silhouette matters; multi-color SVGs will render as single-color masks.
+- **Application icon:** `assets/app-icon-256.png` is embedded as `APP_ICON_ASSET` (`branding/app-icon.png`) for the `img()`-based `brand_mark` and decoded by `assets::window_icon()` into an RGBA buffer passed to `WindowOptions.icon` (X11 `_NET_WM_ICON`). Wayland ignores that field; the compositor maps `app_id = "whaler"` to the installed `whaler.desktop` and its `hicolor` icons. `assets/app-icon.png` is the 1024 px master; `.ico`, `.icns`, and `assets/linux/icons/hicolor/` are generated from it.
 - **Fonts:** `assets.rs` embeds IBM Plex Sans Regular/SemiBold/Italic and JetBrains Mono Regular using `include_bytes!`. `load_fonts(cx)` calls `cx.text_system().add_fonts(...)` once in `main`. CJK glyphs rely on the OS font fallback; no CJK font is bundled.
 - **Theme:** two runtime-switchable palettes (“Deep Ocean” dark and “Morning Mist” light) plus Follow system; see [5.3](#53-theme-and-design-tokens).
 
@@ -653,7 +658,7 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 
 ### 11.7 Add an icon
 
-1. Drop an SVG into `assets/icons/<name>.svg`. Lucide-style outline icons with `stroke="#000000"`/`fill="none"` or any solid black silhouette work (tinted as alpha mask). The whale mark shows that colored SVGs are rendered as silhouettes.
+1. Drop an SVG into `assets/icons/<name>.svg`. Lucide-style outline icons with `stroke="#000000"`/`fill="none"` or any solid black silhouette work (tinted as alpha mask). The whale mark shows that colored SVGs are rendered as silhouettes. (The full-color app icon is separate: replace `assets/app-icon*.png` and regenerate the `.ico`, `.icns`, and hicolor sizes.)
 2. Rebuild; `build.rs` regenerates the embedded match arms.
 3. Use `icon("name").size(px(…)).text_color(color)`; remember GPUI does not inherit text color into SVGs.
 

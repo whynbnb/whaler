@@ -54,6 +54,7 @@ fn main() {
                 ..Default::default()
             }),
             app_id: Some("whaler".into()),
+            icon: assets::window_icon(),
             window_min_size: Some(size(px(1320.), px(800.))),
             ..Default::default()
         };

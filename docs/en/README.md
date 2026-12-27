@@ -7,6 +7,7 @@ Welcome to the Whaler documentation. This index is the English entry point; the 
 - Repository landing page: [README.md](../../README.md) · [简体中文](../../README.zh-CN.md)
 - Documentation hub: [docs/README.md](../README.md)
 - Screenshots: [`../screenshots/`](../screenshots/)
+- README hero artwork: [`../images/hero.png`](../images/hero.png)
 
 ## Quick facts
 

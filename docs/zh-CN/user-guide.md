@@ -65,7 +65,7 @@ cargo run --release
 
 ### 1.3 Linux 桌面安装（可选）
 
-`cargo install --path .` 会把 `whaler` 二进制安装到 Cargo 的 bin 目录。v0.1.0 尚未提供桌面入口（desktop entry）、图标主题或发行版软件包；你可以自行创建启动器，在图形会话中运行该二进制。请确保启动器可见的 `PATH` 中包含 `docker` 和 / 或 `podman`。
+`cargo install --path .` 会把 `whaler` 二进制安装到 Cargo 的 bin 目录。如需桌面集成，可在 `cargo build --release` 后运行 `scripts/install-linux.sh`：脚本会把二进制安装到 `~/.local/bin`、注册 `whaler.desktop` 启动器，并安装供窗口/任务栏图标使用的 `hicolor` 图标主题。X11 下窗口还会直接设置图标；Wayland 下由合成器通过 `app_id = whaler` 与 `whaler.desktop` 关联图标。目前仍不提供发行版软件包。请确保启动器可见的 `PATH` 中包含 `docker` 和 / 或 `podman`。
 
 ---
 
@@ -108,7 +108,7 @@ Whaler 使用系统原生窗口装饰，应用内部为三层结构：
 
 ### 3.1 左侧边栏（宽 232 px）
 
-- **品牌区**：鲸鱼标志、“Whaler” 与 “CONTAINER COCKPIT” 副标题。
+- **品牌区**：插画风应用图标、“Whaler” 与 “CONTAINER COCKPIT” 副标题。
 - **引擎切换器**：当前配置名称、引擎类型与版本（或离线状态）及下拉箭头。点击打开浮层菜单，列出全部配置（当前配置带连接圆点），底部为 **管理引擎连接…**。
 - **工作区导航**：工作台、容器、镜像、数据卷、网络、应用栈，以及仅在当前引擎为 Podman 时显示的 Pods。徽章显示运行中/总容器数、镜像/数据卷/网络数量、Compose 项目数、Pod 数。
 - **洞察与工具**：资源清理、安全巡检、镜像更新、事件流。徽章显示最近一次巡检等级、可更新镜像数，事件流跟随中时事件流旁显示绿点。

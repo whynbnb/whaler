@@ -223,6 +223,7 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 - `assets.rs` 引入生成的代码，实现 `AssetSource`，并提供 `icon(name) -> Svg`。`icon()` 找到字节时使用 `svg().data(bytes)`，否则回退到 `svg().path(path)`；同时设置 `.flex_none().text_color(theme::text())`。
 - **着色规则：** 必须直接在 `Svg` 上链式 `.text_color(color)`（或接受默认中性色），不要依赖父级 `text_color` 为图标着色。这是 GPUI `Svg` 的行为，而不是设计选择。
 - **SVG 形态：** 图标作为 alpha 蒙版渲染后着色，请使用单色轮廓；Lucide 图标为黑色描边、无填充。鲸鱼标志是一个多色 Twemoji 剪影，渲染为蒙版。
+- **应用图标：** `assets/app-icon.png`（1024 px 母版）、`assets/app-icon-256.png`（在 `assets.rs` 中通过 `include_bytes!` 内嵌）、`assets/app-icon.ico`、`assets/app-icon.icns`，以及 `assets/linux/icons/hicolor/<size>x<size>/apps/whaler.png`。`brand_mark` 用 `img()` 显示内嵌 PNG；X11 下 `WindowOptions.icon` 接收 `assets::window_icon()` 解码的 RGBA。Wayland 下图标来自 `assets/linux/whaler.desktop` 与 `scripts/install-linux.sh` 安装的 hicolor 主题。
 - 现有图标名以字符串字面量出现在视图中，编译期不会检查名称是否存在。缺失名称会回退到 `svg().path(...)`，而 `Assets` 对其返回空字节，因此图标会静默不显示。新增图标时请仔细核对名称。
 
 ### 字体
@@ -337,8 +338,8 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 
 ## 11. 文档工作流
 
-- **语言：** `README.md`（英文，默认）与 `README.zh-CN.md`（中文）保持同步，并且各自在顶部第一行链接到另一语言。详细指南位于 `docs/en/` 与 `docs/zh-CN/`，文件名一一对应（`user-guide.md`、`security-and-updates.md`、`architecture.md`、`development.md`、`roadmap.md`）。
+- **语言：** `README.md`（英文，默认）与 `README.zh-CN.md`（中文）保持同步，顶部最上方为居中的宣传插画，其后为另一语言链接。详细指南位于 `docs/en/` 与 `docs/zh-CN/`，文件名一一对应（`user-guide.md`、`security-and-updates.md`、`architecture.md`、`development.md`、`roadmap.md`）。
 - **入口：** `docs/README.md` 是文档总入口；`docs/en/README.md` 与 `docs/zh-CN/README.md` 是各语言的目录页。
-- **截图：** 统一放在 `docs/screenshots/`，文档中以相对路径引用（`../screenshots/<name>.png`），根 README 使用 `docs/screenshots/<name>.png`。界面布局变化时请更新截图。
+- **截图：** 统一放在 `docs/screenshots/`，文档中以相对路径引用（`../screenshots/<name>.png`），根 README 使用 `docs/screenshots/<name>.png`。界面布局变化时请更新截图。README 顶部插画位于 `docs/images/hero.png`。
 - **英文文档中的界面标签：** 引用简体中文标签并附英文释义，两者分别对应应用在中文/英文界面下显示的标签。
 - **版本：** 文档描述仓库中当前发布的版本。进行破坏性变更时，请在同一个提交中同步更新代码、测试、文档与（如适用）路线图。

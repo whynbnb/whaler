@@ -57,15 +57,19 @@ v0.1.0 的非目标包括嵌入式 PTY 终端、Compose 文件解析与部署、
 ├── LICENSE
 ├── assets/
 │   ├── fonts/                # IBM Plex Sans（Regular/SemiBold/Italic）、JetBrains Mono（Regular/Bold）
-│   └── icons/                # Lucide SVG 与 whale.svg
-├── docs/                     # 双语文档与截图
+│   ├── icons/                # Lucide SVG 与 whale.svg
+│   ├── linux/                # whaler.desktop 与 hicolor 图标主题
+│   ├── app-icon.png          # 1024 px 应用图标母版（另有 ICO/ICNS）
+│   └── app-icon-256.png      # 内嵌应用图标（界面品牌标志 + X11 窗口图标）
+├── docs/                     # 双语文档、images/hero.png 与截图
+├── scripts/install-linux.sh  # Linux 用户级安装：二进制、桌面入口与图标主题
 ├── tests/live_engines.rs     # 默认忽略的真实 Docker/Podman 集成冒烟测试
 └── src/
     ├── main.rs               # 日志、资源源、快捷键、窗口创建与启动
     ├── lib.rs                # 库模块导出（供单元/集成测试使用）
     ├── app.rs                # Whaler 状态、Page/Modal/Drawer/Toast 模型、根 Render 实现
     ├── actions.rs            # 全部状态迁移、异步任务、流与刷新逻辑
-    ├── assets.rs             # AssetSource、内嵌字体、icon() 辅助（优先直接使用数据）
+    ├── assets.rs             # AssetSource、内嵌字体/应用图标、icon() 辅助（优先直接使用数据）
     ├── theme.rs              # ThemeMode + 深海夜色/晨雾双色板、语义颜色 token、字体族名
     ├── i18n.rs               # LanguageMode、t()/tr()/tf! 辅助与语言解析
     ├── i18n_en.rs            # 生成的排序英文翻译表与测试
@@ -276,7 +280,8 @@ PullAllUpdates(Vec<String>)
 - **图标：** `build.rs` 扫描 `assets/icons/*.svg`，排序后把匹配 `"icons/<name>.svg"` → `include_bytes!(<绝对路径>)` 的代码写入 `$OUT_DIR/embedded_icons.rs`。`cargo:rerun-if-changed=assets/icons` 会在目录变化时触发重新生成。新增图标只需把 SVG 放入该目录并重新构建。
 - **资源源：** `Assets` 实现 `AssetSource`，按图标路径返回内嵌字节。`icon(name)` 优先使用 `gpui::svg().data(bytes)` 直接渲染字节，找不到时才回退到 `svg().path(...)`；同时附加 `.flex_none().text_color(theme::text())`。
 - **为什么必须显式设置 `text_color`：** GPUI 的 `Svg` 元素在绘制时读取的是**自身**解析样式中的 `style.text.color`，并不像文本那样从父级 `div().text_color(...)` 继承。因此 `icon()` 提供了默认颜色，调用方需要在 `Svg` 上链式 `.text_color(color)`（装饰性图标可使用中性默认色）。在彩色图标块或按钮中新增图标时，请写成 `icon(name).size(...).text_color(color)`。
-- **图标格式：** `assets/icons` 中的 Lucide 图标以 `stroke="#000000"` 与 `fill="none"` 提供，由 GPUI 渲染为 alpha 蒙版后着色。鲸鱼标志是同样处理的 Twemoji SVG。因为使用单色 alpha 蒙版，只有轮廓有效，多色 SVG 会被渲染成单色。
+- **图标格式：** `assets/icons` 中的 Lucide 图标以 `stroke="#000000"` 与 `fill="none"` 提供，由 GPUI 渲染为 alpha 蒙版后着色。鲸鱼标志是同样处理的 Twemoji SVG（用于工作台背景水印）。因为使用单色 alpha 蒙版，只有轮廓有效，多色 SVG 会被渲染成单色。
+- **应用图标：** `assets/app-icon-256.png` 以 `APP_ICON_ASSET`（`branding/app-icon.png`）内嵌，供基于 `img()` 的 `brand_mark` 显示，并由 `assets::window_icon()` 解码为 RGBA 传入 `WindowOptions.icon`（X11 `_NET_WM_ICON`）。Wayland 忽略该字段；合成器通过 `app_id = "whaler"` 关联已安装的 `whaler.desktop` 与其 `hicolor` 图标。`assets/app-icon.png` 为 1024 px 母版，`.ico`、`.icns` 与 `assets/linux/icons/hicolor/` 均由它生成。
 - **字体：** `assets.rs` 通过 `include_bytes!` 内嵌 IBM Plex Sans Regular/SemiBold/Italic 与 JetBrains Mono Regular/Bold；`load_fonts(cx)` 在 `main` 中调用一次 `cx.text_system().add_fonts(...)`。中文字形依赖操作系统字体回退，不内置 CJK 字体。
 - **主题：** 提供可运行时切换的两套色板（深色“深海夜色”与浅色“晨雾”）以及跟随系统，见[5.3](#53-主题与设计-token)。
 
@@ -653,7 +658,7 @@ audit_containers(&[ContainerDetail]) -> AuditReport {
 
 ### 11.7 新增图标
 
-1. 将 SVG 放入 `assets/icons/<name>.svg`。Lucide 风格的黑色描边轮廓（`stroke="#000000"`/`fill="none"`）或任意纯黑剪影均可（会作为 alpha 蒙版着色）。鲸鱼标志表明彩色 SVG 也会被渲染为剪影。
+1. 将 SVG 放入 `assets/icons/<name>.svg`。Lucide 风格的黑色描边轮廓（`stroke="#000000"`/`fill="none"`）或任意纯黑剪影均可（会作为 alpha 蒙版着色）。鲸鱼标志表明彩色 SVG 也会被渲染为剪影。（全彩应用图标单独处理：替换 `assets/app-icon*.png` 并重新生成 `.ico`、`.icns` 与 hicolor 各尺寸。）
 2. 重新构建，`build.rs` 会重新生成内嵌匹配代码。
 3. 使用 `icon("name").size(px(…)).text_color(color)`；注意 GPUI 不会把父级文字颜色继承给 SVG。
 

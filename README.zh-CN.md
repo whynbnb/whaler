@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/hero.png" alt="Whaler — Docker / Podman 桌面容器驾驶舱" width="400">
+</p>
+
 [English](README.md) | **简体中文**
 
 # Whaler · Container Cockpit
@@ -170,7 +174,8 @@ cargo test --test live_engines -- --ignored --nocapture
 - 应用代码：**Apache-2.0**，见 [LICENSE](LICENSE)。
 - [GPUI](https://github.com/zed-industries/gpui)：Apache-2.0。
 - 图标：[Lucide](https://lucide.dev) —— ISC License。
-- 鲸鱼标志：改编自 [Twemoji](https://github.com/jdecked/twemoji) `1F433` —— CC-BY 4.0。
+- 界面鲸鱼图形（`assets/icons/whale.svg`）：改编自 [Twemoji](https://github.com/jdecked/twemoji) `1F433` —— CC-BY 4.0。
+- 应用图标与 README 顶部插画：Whaler 专用自定义图形，位于 `assets/app-icon.png` 与 `docs/images/hero.png`。
 - 字体：IBM Plex Sans 与 JetBrains Mono —— SIL Open Font License 1.1。
 
 英文版见 [README.md](README.md)，完整文档见 [`docs/`](docs/README.md)。
