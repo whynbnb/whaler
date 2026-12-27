@@ -1,0 +1,2196 @@
+use crate::app::*;
+use crate::assets::icon;
+use crate::backend::models::*;
+use crate::theme;
+use crate::widgets::*;
+use chrono::TimeZone;
+use gpui::prelude::*;
+use gpui::{
+    AnyElement, ClipboardItem, Context, Div, Focusable, FontWeight, Rgba, Stateful, div, px,
+    relative, rgb, transparent_black,
+};
+
+fn check_chip(
+    id: impl Into<gpui::ElementId>,
+    checked: bool,
+    label: &'static str,
+    icon_name: Option<&'static str>,
+) -> Stateful<Div> {
+    let mut b = div()
+        .id(id)
+        .flex()
+        .items_center()
+        .flex_none()
+        .gap(px(7.))
+        .h(px(32.))
+        .px(px(10.))
+        .rounded(px(8.))
+        .cursor_pointer()
+        .font_family(theme::FONT_SANS)
+        .text_size(px(12.))
+        .font_weight(FontWeight::MEDIUM);
+    if checked {
+        b = b
+            .bg(theme::accent_soft())
+            .text_color(theme::accent())
+            .border_1()
+            .border_color(theme::accent().opacity(0.45));
+    } else {
+        b = b
+            .bg(theme::surface2())
+            .text_color(theme::muted())
+            .border_1()
+            .border_color(theme::border())
+            .hover(|s| s.border_color(theme::border_hi()).text_color(theme::text()));
+    }
+    let mark = if checked {
+        icon("check")
+            .size(px(13.))
+            .text_color(theme::accent())
+            .into_any_element()
+    } else {
+        div()
+            .size(px(13.))
+            .rounded(px(3.5))
+            .border_1()
+            .border_color(theme::border_hi())
+            .into_any_element()
+    };
+    b = b.child(mark);
+    if let Some(ic) = icon_name {
+        b = b.child(icon(ic).size(px(14.)));
+    }
+    b.child(label)
+}
+
+fn modal_shell(
+    title: impl Into<gpui::SharedString>,
+    subtitle: impl Into<gpui::SharedString>,
+    icon_name: &'static str,
+    icon_color: Rgba,
+    width: f32,
+    body: AnyElement,
+    footer: AnyElement,
+    cx: &mut Context<Whaler>,
+) -> AnyElement {
+    let title: gpui::SharedString = title.into();
+    let subtitle: gpui::SharedString = subtitle.into();
+    let panel = div()
+        .id("modal-panel")
+        .flex()
+        .flex_col()
+        .w(px(width))
+        .max_h(relative(0.92))
+        .rounded(px(16.))
+        .bg(theme::surface())
+        .border_1()
+        .border_color(theme::border_hi())
+        .shadow_lg()
+        .overflow_hidden()
+        .on_click(|_, _, cx| cx.stop_propagation())
+        .child(
+            div()
+                .flex()
+                .items_start()
+                .justify_between()
+                .gap(px(12.))
+                .px(px(22.))
+                .pt(px(20.))
+                .pb(px(14.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(12.))
+                        .min_w(px(0.))
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .flex_none()
+                                .size(px(40.))
+                                .rounded(px(12.))
+                                .bg(icon_color.opacity(0.14))
+                                .text_color(icon_color)
+                                .child(icon(icon_name).size(px(20.))),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(3.))
+                                .min_w(px(0.))
+                                .child(
+                                    div()
+                                        .text_size(px(16.))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme::text())
+                                        .child(title),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(12.))
+                                        .text_color(theme::muted())
+                                        .child(subtitle),
+                                ),
+                        ),
+                )
+                .child(
+                    icon_btn("modal-close", "x", theme::muted(), theme::text())
+                        .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+                ),
+        )
+        .child(
+            div()
+                .id("modal-body")
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .px(px(22.))
+                .pb(px(8.))
+                .flex_1()
+                .min_h(px(0.))
+                .overflow_y_scroll()
+                .child(body),
+        )
+        .child(footer);
+
+    div()
+        .id("modal-overlay")
+        .absolute()
+        .inset_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme::overlay())
+        .p(px(24.))
+        .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx)))
+        .child(panel)
+        .into_any_element()
+}
+
+fn modal_footer(
+    cancel_id: &'static str,
+    confirm_id: &'static str,
+    confirm_label: impl Into<gpui::SharedString>,
+    confirm_icon: Option<&'static str>,
+    danger: bool,
+    cx: &mut Context<Whaler>,
+) -> AnyElement {
+    let confirm_label = confirm_label.into();
+    let mut confirm = if danger {
+        btn_danger(confirm_id, confirm_icon, confirm_label)
+    } else {
+        btn_primary(confirm_id, confirm_icon, confirm_label)
+    };
+    confirm = confirm.on_click(cx.listener(|this, _, _, cx| this.submit_modal(cx)));
+    div()
+        .flex()
+        .items_center()
+        .justify_end()
+        .gap(px(8.))
+        .px(px(22.))
+        .py(px(15.))
+        .border_t_1()
+        .border_color(theme::border())
+        .child(
+            btn_ghost(cancel_id, None, "取消")
+                .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+        )
+        .child(confirm)
+        .into_any_element()
+}
+
+impl Whaler {
+    pub(crate) fn render_modal(&self, cx: &mut Context<Self>) -> AnyElement {
+        let modal = self.modal.clone();
+        match modal {
+            Modal::None => div().into_any_element(),
+            Modal::Palette(p) => self.render_palette_overlay(p.input, p.selected, cx),
+            Modal::Run(m) => self.render_run_modal(m, cx),
+            Modal::Pull(m) => self.render_pull_modal(m, cx),
+            Modal::CreateVolume(m) => self.render_create_volume_modal(m, cx),
+            Modal::CreateNetwork(m) => self.render_create_network_modal(m, cx),
+            Modal::CreatePod(m) => self.render_create_pod_modal(m, cx),
+            Modal::AddProfile(m) => self.render_add_profile_modal(m, cx),
+            Modal::Rename(m) => self.render_rename_modal(m, cx),
+            Modal::TagImage(m) => self.render_tag_modal(m, cx),
+            Modal::Confirm(m) => self.render_confirm_modal(m, cx),
+        }
+    }
+
+    fn render_palette_overlay(
+        &self,
+        input: gpui::Entity<crate::input::TextInput>,
+        selected: usize,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let items = self.palette_filtered(cx);
+        let selected = selected.min(items.len().saturating_sub(1));
+        let mut list = div()
+            .id("palette-list")
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .p(px(6.))
+            .max_h(px(470.))
+            .overflow_y_scroll();
+        if items.is_empty() {
+            list = list.child(empty_state(
+                "search",
+                theme::faint(),
+                "没有匹配的命令",
+                "试试「容器」「镜像」「清理」「设置」等关键词",
+            ));
+        } else {
+            for (idx, it) in items.iter().enumerate() {
+                let is_sel = idx == selected;
+                let mut row = div()
+                    .id(format!("palette-item-{idx}"))
+                    .flex()
+                    .items_center()
+                    .gap(px(11.))
+                    .px(px(10.))
+                    .py(px(8.))
+                    .rounded(px(10.))
+                    .cursor_pointer()
+                    .border_1();
+                if is_sel {
+                    row = row.bg(theme::surface3()).border_color(theme::border_hi());
+                } else {
+                    row = row
+                        .border_color(transparent_black())
+                        .hover(|s| s.bg(theme::surface2()));
+                }
+                row = row
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .flex_none()
+                            .size(px(30.))
+                            .rounded(px(8.))
+                            .bg(if is_sel {
+                                theme::accent_soft()
+                            } else {
+                                theme::surface2()
+                            })
+                            .text_color(if is_sel {
+                                theme::accent()
+                            } else {
+                                theme::muted()
+                            })
+                            .child(icon(it.icon).size(px(16.))),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(if is_sel {
+                                        theme::text()
+                                    } else {
+                                        theme::text().opacity(0.92)
+                                    })
+                                    .truncate()
+                                    .child(it.title),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(theme::faint())
+                                    .truncate()
+                                    .child(it.subtitle),
+                            ),
+                    )
+                    .child(pill(it.category, theme::faint(), theme::surface2()))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Modal::Palette(p) = &mut this.modal {
+                            p.selected = idx;
+                        }
+                        this.palette_execute(cx);
+                    }));
+                list = list.child(row);
+            }
+        }
+
+        let search_row = div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .px(px(16.))
+            .h(px(54.))
+            .border_b_1()
+            .border_color(theme::border())
+            .text_color(theme::text())
+            .text_size(px(15.))
+            .child(icon("search").size(px(18.)).text_color(theme::accent()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .h_full()
+                    .child(input),
+            )
+            .child(kbd("ESC"));
+
+        let panel = div()
+            .id("palette-panel")
+            .flex()
+            .flex_col()
+            .w(px(640.))
+            .rounded(px(16.))
+            .bg(theme::surface())
+            .border_1()
+            .border_color(theme::border_hi())
+            .shadow_lg()
+            .overflow_hidden()
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(search_row)
+            .child(list)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px(px(16.))
+                    .py(px(10.))
+                    .border_t_1()
+                    .border_color(theme::border())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(11.))
+                            .text_color(theme::faint())
+                            .child(kbd("↑"))
+                            .child(kbd("↓"))
+                            .child("选择")
+                            .child(div().w(px(6.)).h(px(0.)))
+                            .child(kbd("↵"))
+                            .child("执行"),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme::faint())
+                            .child("Whaler 命令面板"),
+                    ),
+            );
+
+        div()
+            .id("palette-overlay")
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_start()
+            .justify_center()
+            .bg(theme::overlay())
+            .pt(px(96.))
+            .px(px(24.))
+            .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx)))
+            .child(panel)
+            .into_any_element()
+    }
+
+    fn render_run_modal(&self, m: RunModal, cx: &mut Context<Self>) -> AnyElement {
+        let profile = self
+            .config
+            .active()
+            .cloned()
+            .unwrap_or_else(|| Profile::local(EngineKind::Docker));
+        let spec = m.spec(cx);
+        let preview = spec.preview(&profile);
+
+        let image = m.image.clone();
+        let name = m.name.clone();
+        let ports = m.ports.clone();
+        let env = m.env.clone();
+        let volumes = m.volumes.clone();
+        let command = m.command.clone();
+        let network = m.network.clone();
+        let workdir = m.workdir.clone();
+        let memory = m.memory.clone();
+        let cpus = m.cpus.clone();
+        let template_name = m.template_name.clone();
+        let restart = m.restart.clone();
+        let privileged = m.privileged;
+        let auto_remove = m.auto_remove;
+        let publish_all = m.publish_all;
+        let save_template = m.save_template;
+
+        let row1 = div()
+            .flex()
+            .items_start()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                labeled_field(
+                    "镜像",
+                    true,
+                    Some("必填 · 本地不存在时自动拉取"),
+                    input_box(&image, false, 38.),
+                )
+                .flex_1()
+                .min_w(px(0.)),
+            )
+            .child(
+                labeled_field(
+                    "容器名称",
+                    false,
+                    Some("留空自动生成"),
+                    input_box(&name, false, 38.),
+                )
+                .flex_1()
+                .min_w(px(0.)),
+            );
+        let row2 = div()
+            .flex()
+            .items_start()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                labeled_field(
+                    "端口映射",
+                    false,
+                    Some("逗号分隔 · 宿主机:容器"),
+                    input_box(&ports, true, 38.),
+                )
+                .flex_1()
+                .min_w(px(0.)),
+            )
+            .child(
+                labeled_field(
+                    "环境变量",
+                    false,
+                    Some("逗号分隔 · KEY=VALUE"),
+                    input_box(&env, true, 38.),
+                )
+                .flex_1()
+                .min_w(px(0.)),
+            );
+        let row3 = div()
+            .flex()
+            .items_start()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                labeled_field(
+                    "数据卷挂载",
+                    false,
+                    Some("源:目标[:ro]"),
+                    input_box(&volumes, true, 38.),
+                )
+                .flex_1()
+                .min_w(px(0.)),
+            )
+            .child(
+                labeled_field(
+                    "启动命令",
+                    false,
+                    Some("覆盖镜像 CMD"),
+                    input_box(&command, true, 38.),
+                )
+                .flex_1()
+                .min_w(px(0.)),
+            );
+        let row4 = div()
+            .flex()
+            .items_start()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                labeled_field("网络", false, None, input_box(&network, false, 38.))
+                    .flex_1()
+                    .min_w(px(0.)),
+            )
+            .child(
+                labeled_field("工作目录", false, None, input_box(&workdir, false, 38.))
+                    .w(px(120.))
+                    .flex_none(),
+            )
+            .child(
+                labeled_field("内存限制", false, None, input_box(&memory, false, 38.))
+                    .w(px(96.))
+                    .flex_none(),
+            )
+            .child(
+                labeled_field("CPU 限制", false, None, input_box(&cpus, false, 38.))
+                    .w(px(82.))
+                    .flex_none(),
+            );
+
+        // Restart policy chips
+        let mut restart_row = div().flex().items_center().gap(px(7.)).flex_wrap();
+        for opt in ["unless-stopped", "always", "on-failure", "no"] {
+            let selected = restart == opt;
+            let mut chip = div()
+                .id(format!("run-restart-{opt}"))
+                .flex()
+                .items_center()
+                .h(px(30.))
+                .px(px(10.))
+                .rounded(px(8.))
+                .cursor_pointer()
+                .text_size(px(11.5))
+                .font_weight(FontWeight::MEDIUM)
+                .border_1();
+            if selected {
+                chip = chip
+                    .bg(theme::accent_soft())
+                    .text_color(theme::accent())
+                    .border_color(theme::accent().opacity(0.45));
+            } else {
+                chip = chip
+                    .bg(theme::surface2())
+                    .text_color(theme::muted())
+                    .border_color(theme::border())
+                    .hover(|s| s.border_color(theme::border_hi()).text_color(theme::text()));
+            }
+            let opt_owned = opt.to_string();
+            chip = chip.child(opt).on_click(cx.listener(move |this, _, _, cx| {
+                if let Modal::Run(m) = &mut this.modal {
+                    m.restart = opt_owned.clone();
+                    cx.notify();
+                }
+            }));
+            restart_row = restart_row.child(chip);
+        }
+
+        let toggles = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .flex_wrap()
+            .child(
+                check_chip(
+                    "run-toggle-privileged",
+                    privileged,
+                    "特权模式",
+                    Some("shield-alert"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Modal::Run(m) = &mut this.modal {
+                        m.privileged = !m.privileged;
+                        cx.notify();
+                    }
+                })),
+            )
+            .child(
+                check_chip(
+                    "run-toggle-rm",
+                    auto_remove,
+                    "退出后自动删除",
+                    Some("trash-2"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Modal::Run(m) = &mut this.modal {
+                        m.auto_remove = !m.auto_remove;
+                        cx.notify();
+                    }
+                })),
+            )
+            .child(
+                check_chip(
+                    "run-toggle-publish-all",
+                    publish_all,
+                    "发布所有暴露端口",
+                    Some("network"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Modal::Run(m) = &mut this.modal {
+                        m.publish_all = !m.publish_all;
+                        cx.notify();
+                    }
+                })),
+            );
+
+        let mut template_row = div().flex().items_center().gap(px(10.)).w_full().child(
+            check_chip(
+                "run-toggle-save",
+                save_template,
+                "保存为启动模板",
+                Some("rocket"),
+            )
+            .on_click(cx.listener(|this, _, window, cx| {
+                if let Modal::Run(m) = &mut this.modal {
+                    m.save_template = !m.save_template;
+                    cx.notify();
+                }
+                let _ = window;
+                cx.notify();
+            })),
+        );
+        if save_template {
+            template_row = template_row.child(
+                div()
+                    .flex_1()
+                    .min_w(px(0.))
+                    .max_w(px(260.))
+                    .child(input_box(&template_name, false, 34.)),
+            );
+        }
+
+        let preview_row = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme::muted())
+                    .child(icon("terminal").size(px(14.)).text_color(theme::faint()))
+                    .child("命令预览"),
+            )
+            .child(
+                btn_ghost_sm("run-copy-preview", Some("copy"), "复制命令").on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        let profile = this
+                            .config
+                            .active()
+                            .cloned()
+                            .unwrap_or_else(|| Profile::local(EngineKind::Docker));
+                        if let Modal::Run(m) = &this.modal {
+                            let text = m.spec(cx).preview(&profile);
+                            cx.write_to_clipboard(ClipboardItem::new_string(text));
+                            this.toast(ToastKind::Info, "已复制命令", "可在终端中直接执行", cx);
+                        }
+                    },
+                )),
+            );
+
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(13.))
+            .w_full()
+            .child(row1)
+            .child(row2)
+            .child(row3)
+            .child(row4)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(7.))
+                    .w_full()
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::muted())
+                            .child("重启策略"),
+                    )
+                    .child(restart_row),
+            )
+            .child(toggles)
+            .child(template_row)
+            .child(preview_row)
+            .child(code_block(preview, 11.5))
+            .into_any_element();
+
+        let footer = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(12.))
+            .px(px(22.))
+            .py(px(15.))
+            .border_t_1()
+            .border_color(theme::border())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(11.))
+                    .text_color(theme::faint())
+                    .child(icon("info").size(px(13.)))
+                    .child(format!("Enter 快速启动 · 引擎 {}", profile.kind.display())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        btn_ghost("run-cancel", None, "取消")
+                            .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
+                    )
+                    .child(
+                        btn_primary("run-submit", Some("play"), "启动容器")
+                            .on_click(cx.listener(|this, _, _, cx| this.submit_modal(cx))),
+                    ),
+            )
+            .into_any_element();
+
+        modal_shell(
+            "运行新容器",
+            "从镜像创建并启动容器，支持 Docker 与 Podman 双引擎",
+            "rocket",
+            theme::accent(),
+            780.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_pull_modal(&self, m: PullModal, cx: &mut Context<Self>) -> AnyElement {
+        let input = m.reference.clone();
+        let mut chips = div().flex().items_center().gap(px(6.)).flex_wrap();
+        for (i, sug) in [
+            "nginx:alpine",
+            "redis:7-alpine",
+            "postgres:16-alpine",
+            "ubuntu:24.04",
+            "ghcr.io/dockur/windows:5.07",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let entity = input.clone();
+            let value = sug.to_string();
+            chips = chips.child(
+                btn_secondary_sm(format!("pull-suggest-{i}"), None, *sug).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        let _ =
+                            entity.update(cx, |inp, cx| inp.set_value_silent(value.clone(), cx));
+                        if let Modal::Pull(p) = &this.modal {
+                            this.pending_focus = Some(p.reference.read(cx).focus_handle(cx));
+                        }
+                        cx.notify();
+                    },
+                )),
+            );
+        }
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(13.))
+            .w_full()
+            .child(
+                labeled_field(
+                    "镜像引用",
+                    true,
+                    Some("自动识别 Docker Hub / GHCR / Quay 等仓库"),
+                    input_box(&input, true, 40.),
+                ),
+            )
+            .child(chips)
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .p(px(11.))
+                    .rounded(px(10.))
+                    .bg(theme::blue_soft())
+                    .text_color(theme::blue())
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .child(icon("info").size(px(14.)).mt(px(2.)).text_color(theme::blue()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child("拉取完成后会自动出现在镜像列表，并显示在更新雷达中。私有仓库请先在终端执行对应引擎的 login。"),
+                    ),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "pull-cancel",
+            "pull-submit",
+            "开始拉取",
+            Some("download"),
+            false,
+            cx,
+        );
+        modal_shell(
+            "拉取镜像",
+            "从远程仓库下载镜像到当前引擎",
+            "download",
+            theme::blue(),
+            540.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_create_volume_modal(
+        &self,
+        m: CreateVolumeModal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(13.))
+            .w_full()
+            .child(labeled_field(
+                "数据卷名称",
+                true,
+                Some("字母、数字、下划线与连字符"),
+                input_box(&m.name, true, 38.),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .w_full()
+                    .child(
+                        labeled_field(
+                            "驱动",
+                            false,
+                            Some("默认 local"),
+                            input_box(&m.driver, false, 38.),
+                        )
+                        .flex_1(),
+                    )
+                    .child(
+                        labeled_field(
+                            "标签",
+                            false,
+                            Some("k=v，逗号分隔"),
+                            input_box(&m.labels, true, 38.),
+                        )
+                        .flex_1(),
+                    ),
+            )
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::faint())
+                    .child(
+                        "命名数据卷由引擎管理，生命周期独立于容器，适合持久化数据库与上传文件。",
+                    ),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "vol-cancel",
+            "vol-submit",
+            "创建数据卷",
+            Some("plus"),
+            false,
+            cx,
+        );
+        modal_shell(
+            "新建数据卷",
+            "创建一个可供容器挂载的持久化数据卷",
+            "database",
+            theme::purple(),
+            540.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_create_network_modal(
+        &self,
+        m: CreateNetworkModal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let driver = m.driver.clone();
+        let internal = m.internal;
+        let mut drivers = div().flex().items_center().gap(px(7.));
+        for opt in ["bridge", "overlay", "macvlan"] {
+            drivers = drivers.child(
+                check_chip(format!("net-driver-{opt}"), driver == opt, opt, None).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        if let Modal::CreateNetwork(m) = &mut this.modal {
+                            m.driver = opt.to_string();
+                            cx.notify();
+                        }
+                    }),
+                ),
+            );
+        }
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(13.))
+            .w_full()
+            .child(labeled_field(
+                "网络名称",
+                true,
+                Some("例如 web-net"),
+                input_box(&m.name, true, 38.),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(7.))
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::muted())
+                            .child("驱动"),
+                    )
+                    .child(drivers),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .w_full()
+                    .child(
+                        labeled_field(
+                            "子网",
+                            false,
+                            Some("可选 · CIDR"),
+                            input_box(&m.subnet, true, 38.),
+                        )
+                        .flex_1(),
+                    )
+                    .child(
+                        labeled_field(
+                            "网关",
+                            false,
+                            Some("可选"),
+                            input_box(&m.gateway, true, 38.),
+                        )
+                        .flex_1(),
+                    ),
+            )
+            .child(
+                check_chip(
+                    "net-internal",
+                    internal,
+                    "内部网络（禁止访问外部网络）",
+                    Some("lock"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Modal::CreateNetwork(m) = &mut this.modal {
+                        m.internal = !m.internal;
+                        cx.notify();
+                    }
+                })),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "net-cancel",
+            "net-submit",
+            "创建网络",
+            Some("plus"),
+            false,
+            cx,
+        );
+        modal_shell(
+            "新建网络",
+            "创建自定义容器网络并可选配置子网与网关",
+            "network",
+            theme::amber(),
+            560.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_create_pod_modal(&self, m: CreatePodModal, cx: &mut Context<Self>) -> AnyElement {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(13.))
+            .w_full()
+            .child(
+                labeled_field("Pod 名称", true, Some("Podman 专属资源"), input_box(&m.name, true, 38.)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .w_full()
+                    .child(
+                        labeled_field("发布端口", false, Some("逗号分隔 · 宿主机:容器"), input_box(&m.ports, true, 38.))
+                            .flex_1(),
+                    )
+                    .child(
+                        labeled_field("共享命名空间", false, Some("留空使用默认值"), input_box(&m.share, true, 38.))
+                            .flex_1(),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .p(px(11.))
+                    .rounded(px(10.))
+                    .bg(theme::purple_soft())
+                    .text_color(theme::purple())
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .child(icon("info").size(px(14.)).mt(px(2.)).text_color(theme::purple()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child("Pod 内的容器共享网络命名空间，可通过 localhost 互相访问；之后创建的容器可用 --pod 加入此 Pod。"),
+                    ),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "pod-cancel",
+            "pod-submit",
+            "创建 Pod",
+            Some("plus"),
+            false,
+            cx,
+        );
+        modal_shell(
+            "创建 Pod",
+            "Podman 专属：创建共享命名空间的容器组",
+            "component",
+            theme::purple(),
+            560.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_add_profile_modal(&self, m: AddProfileModal, cx: &mut Context<Self>) -> AnyElement {
+        let kind = m.kind;
+        let mut kinds = div().flex().items_center().gap(px(8.));
+        for k in [EngineKind::Docker, EngineKind::Podman] {
+            let selected = kind == k;
+            let mut b = div()
+                .id(format!("profile-kind-{}", k.display()))
+                .flex()
+                .items_center()
+                .gap(px(9.))
+                .flex_1()
+                .p(px(9.))
+                .rounded(px(10.))
+                .cursor_pointer()
+                .border_1();
+            if selected {
+                b = b
+                    .bg(theme::surface3())
+                    .border_color(rgb(k.accent()).opacity(0.55));
+            } else {
+                b = b
+                    .bg(theme::surface2())
+                    .border_color(theme::border())
+                    .hover(|s| s.border_color(theme::border_hi()));
+            }
+            b = b.child(kind_tile(k, 30.)).child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme::text())
+                            .child(k.display()),
+                    )
+                    .child(div().text_size(px(10.5)).text_color(theme::faint()).child(
+                        if k == EngineKind::Docker {
+                            "docker CLI · 支持 Compose"
+                        } else {
+                            "podman CLI · 支持 Pod"
+                        },
+                    )),
+            );
+            if selected {
+                b = b.child(icon("check").size(px(15.)).text_color(rgb(k.accent())));
+            }
+            b = b.on_click(cx.listener(move |this, _, _, cx| {
+                if let Modal::AddProfile(p) = &mut this.modal {
+                    p.kind = k;
+                    cx.notify();
+                }
+            }));
+            kinds = kinds.child(b);
+        }
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(13.))
+            .w_full()
+            .child(kinds)
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .w_full()
+                    .child(
+                        labeled_field(
+                            "连接名称",
+                            false,
+                            Some("用于区分多个引擎"),
+                            input_box(&m.name, false, 38.),
+                        )
+                        .flex_1(),
+                    )
+                    .child(
+                        labeled_field(
+                            "可执行文件",
+                            false,
+                            Some("留空使用默认命令"),
+                            input_box(&m.binary, true, 38.),
+                        )
+                        .flex_1(),
+                    ),
+            )
+            .child(labeled_field(
+                "全局参数",
+                false,
+                Some("插入到子命令之前"),
+                input_box(&m.args, true, 38.),
+            ))
+            .child(theme_help_box(&[
+                (
+                    "远程 Docker",
+                    "二进制 docker，参数 --context prod 或 --host ssh://user@host",
+                ),
+                (
+                    "远程 Podman",
+                    "二进制 podman，参数 --remote --url ssh://user@host 或 --connection prod",
+                ),
+                ("Windows", "自定义 docker.exe / podman.exe 的完整路径"),
+            ]))
+            .into_any_element();
+        let footer = modal_footer(
+            "profile-cancel",
+            "profile-submit",
+            "添加并切换",
+            Some("plus"),
+            false,
+            cx,
+        );
+        modal_shell(
+            "添加引擎连接",
+            "接入本地或远程 Docker / Podman 引擎",
+            "server",
+            theme::accent(),
+            600.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_rename_modal(&self, m: RenameModal, cx: &mut Context<Self>) -> AnyElement {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(labeled_field(
+                "新的容器名称",
+                true,
+                Some("仅允许字母、数字、_ . -"),
+                input_box(&m.name, false, 38.),
+            ))
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .text_color(theme::faint())
+                    .child("重命名不会中断容器运行，但依赖旧名称的脚本与网络别名需要同步更新。"),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "rename-cancel",
+            "rename-submit",
+            "重命名",
+            Some("check"),
+            false,
+            cx,
+        );
+        modal_shell(
+            "重命名容器",
+            "为容器设置一个更易识别的名称",
+            "file-text",
+            theme::blue(),
+            500.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_tag_modal(&self, m: TagImageModal, cx: &mut Context<Self>) -> AnyElement {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .p(px(10.))
+                    .rounded(px(9.))
+                    .bg(theme::surface2())
+                    .text_size(px(11.5))
+                    .text_color(theme::muted())
+                    .child(icon("layers").size(px(14.)).text_color(theme::faint()))
+                    .child("源镜像")
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .font_family(theme::FONT_MONO)
+                            .text_color(theme::text())
+                            .child(m.source.clone()),
+                    ),
+            )
+            .child(labeled_field(
+                "新的镜像标签",
+                true,
+                Some("仓库/名称:标签"),
+                input_box(&m.target, true, 38.),
+            ))
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::faint())
+                    .child("为同一镜像创建额外引用，常用于推送前标记版本号，例如 myapp:v1.2.0。"),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "tag-cancel",
+            "tag-submit",
+            "创建标签",
+            Some("tag"),
+            false,
+            cx,
+        );
+        modal_shell(
+            "标记镜像",
+            "为镜像创建新的仓库 / 标签引用",
+            "tag",
+            theme::cyan(),
+            500.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_confirm_modal(&self, m: ConfirmModal, cx: &mut Context<Self>) -> AnyElement {
+        let color = if m.danger {
+            theme::red()
+        } else {
+            theme::accent()
+        };
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .w_full()
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .line_height(px(21.))
+                    .text_color(theme::text().opacity(0.92))
+                    .child(m.message.clone()),
+            )
+            .when(m.danger, |d| {
+                d.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(7.))
+                        .text_size(px(11.5))
+                        .text_color(theme::amber())
+                        .child(icon("triangle-alert").size(px(14.)))
+                        .child("危险操作 · 执行前请再次确认"),
+                )
+            })
+            .into_any_element();
+        let footer = modal_footer(
+            "confirm-cancel",
+            "confirm-submit",
+            m.confirm_label.clone(),
+            if m.danger {
+                Some("trash-2")
+            } else {
+                Some("check")
+            },
+            m.danger,
+            cx,
+        );
+        modal_shell(
+            m.title.clone(),
+            "请确认是否继续执行该操作",
+            if m.danger { "triangle-alert" } else { "info" },
+            color,
+            480.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Drawer
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn render_drawer(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(drawer) = &self.drawer else {
+            return div().into_any_element();
+        };
+        let (title, subtitle, icon_name, icon_color): (String, String, &'static str, Rgba) =
+            match drawer {
+                Drawer::Image { image, .. } => (
+                    "镜像详情".into(),
+                    image.reference(),
+                    "layers",
+                    theme::blue(),
+                ),
+                Drawer::Volume(v) => (
+                    "数据卷详情".into(),
+                    v.name.clone(),
+                    "database",
+                    theme::purple(),
+                ),
+                Drawer::Network(n) => {
+                    ("网络详情".into(), n.name.clone(), "network", theme::amber())
+                }
+                Drawer::Pod(p) => (
+                    "Pod 详情".into(),
+                    p.name.clone(),
+                    "component",
+                    theme::purple(),
+                ),
+                Drawer::Activity => (
+                    "活动日志".into(),
+                    "当前会话中的变更操作与执行结果".into(),
+                    "history",
+                    theme::accent(),
+                ),
+            };
+
+        // body + footer per variant
+        let mut body = div()
+            .id("drawer-body")
+            .flex()
+            .flex_col()
+            .gap(px(14.))
+            .flex_1()
+            .min_h(px(0.))
+            .overflow_y_scroll()
+            .px(px(20.))
+            .py(px(16.));
+        let mut footer: Option<AnyElement> = None;
+
+        match drawer {
+            Drawer::Image {
+                image,
+                detail,
+                loading,
+                error,
+            } => {
+                let image = image.clone();
+                let ref_name = image.reference();
+                let run_ref = if image.is_dangling() {
+                    image.id.clone()
+                } else {
+                    ref_name.clone()
+                };
+                let top_actions = div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        btn_primary("drawer-image-run", Some("rocket"), "用此镜像运行容器")
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.drawer = None;
+                                let spec = RunSpec {
+                                    image: run_ref.clone(),
+                                    ..Default::default()
+                                };
+                                this.open_run_modal(Some(spec), cx);
+                            })),
+                    )
+                    .child(
+                        btn_secondary("drawer-image-copy", Some("copy"), "复制引用").on_click(
+                            cx.listener({
+                                let r = ref_name.clone();
+                                move |this, _, _, cx| this.copy_text(r.clone(), "镜像引用", cx)
+                            }),
+                        ),
+                    );
+                body = body.child(top_actions);
+                if *loading {
+                    body = body.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .py(px(24.))
+                            .text_size(px(12.5))
+                            .text_color(theme::muted())
+                            .child(
+                                icon("loader-circle")
+                                    .size(px(16.))
+                                    .text_color(theme::accent()),
+                            )
+                            .child("正在读取镜像详细信息…"),
+                    );
+                } else if let Some(err) = error {
+                    body = body.child(error_box(err));
+                }
+                if let Some(d) = detail {
+                    body = body
+                        .child(div().flex().gap(px(8.)).children([
+                            mini_stat("镜像 ID", short_id(&d.id), theme::text()),
+                            mini_stat("体积", format_bytes(d.size_bytes), theme::text()),
+                            mini_stat("层数", format!("{} 层", d.layers), theme::text()),
+                        ]))
+                        .child(info_card(
+                            "基本信息",
+                            vec![
+                                info_row(
+                                    "创建时间",
+                                    crate::backend::models::parse_timestamp(&d.created)
+                                        .map(crate::backend::models::humanize_epoch)
+                                        .unwrap_or_else(|| d.created.clone()),
+                                    false,
+                                ),
+                                info_row("架构", format!("{} / {}", d.os, d.architecture), true),
+                                info_row(
+                                    "作者",
+                                    if d.author.is_empty() {
+                                        "—".into()
+                                    } else {
+                                        d.author.clone()
+                                    },
+                                    false,
+                                ),
+                                info_row(
+                                    "工作目录",
+                                    if d.working_dir.is_empty() {
+                                        "—".into()
+                                    } else {
+                                        d.working_dir.clone()
+                                    },
+                                    true,
+                                ),
+                                info_row(
+                                    "Entrypoint",
+                                    if d.entrypoint.is_empty() {
+                                        "—".into()
+                                    } else {
+                                        d.entrypoint.clone()
+                                    },
+                                    true,
+                                ),
+                                info_row(
+                                    "Cmd",
+                                    if d.cmd.is_empty() {
+                                        "—".into()
+                                    } else {
+                                        d.cmd.clone()
+                                    },
+                                    true,
+                                ),
+                            ],
+                        ))
+                        .child(chips_card("仓库标签", &d.repo_tags, theme::blue()))
+                        .child(chips_card("仓库摘要", &d.repo_digests, theme::accent()))
+                        .child(list_card("环境变量", &d.env, theme::FONT_MONO))
+                        .child(info_card(
+                            "标签",
+                            if d.labels.is_empty() {
+                                vec![info_row("", "没有标签", false)]
+                            } else {
+                                d.labels.iter().map(|(k, v)| kv_row(k, v, 140.)).collect()
+                            },
+                        ))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(7.))
+                                .child(section_label("原始 INSPECT JSON"))
+                                .child(code_block(d.raw.clone(), 11.0)),
+                        );
+                }
+            }
+            Drawer::Volume(v) => {
+                let vol = v.clone();
+                let name_for_del = vol.name.clone();
+                let mp = vol.mountpoint.clone();
+                body = body
+                    .child(div().flex().items_center().gap(px(8.)).child(
+                        btn_secondary("drawer-vol-copy", Some("copy"), "复制挂载点").on_click(
+                            cx.listener(move |this, _, _, cx| {
+                                this.copy_text(mp.clone(), "挂载点", cx)
+                            }),
+                        ),
+                    ))
+                    .child(info_card(
+                        "概要",
+                        vec![
+                            info_row("名称", vol.name.clone(), true),
+                            info_row(
+                                "驱动",
+                                if vol.driver.is_empty() {
+                                    "—".into()
+                                } else {
+                                    vol.driver.clone()
+                                },
+                                false,
+                            ),
+                            info_row(
+                                "作用域",
+                                if vol.scope.is_empty() {
+                                    "local".into()
+                                } else {
+                                    vol.scope.clone()
+                                },
+                                false,
+                            ),
+                            info_row(
+                                "创建时间",
+                                if vol.created.is_empty() {
+                                    "—".into()
+                                } else {
+                                    vol.created.clone()
+                                },
+                                false,
+                            ),
+                            info_row("挂载点", vol.mountpoint.clone(), true),
+                        ],
+                    ))
+                    .child(pairs_card("标签", &vol.labels))
+                    .child(pairs_card("驱动选项", &vol.options))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(7.))
+                            .child(section_label("原始 INSPECT JSON"))
+                            .child(code_block(
+                                if vol.raw.is_empty() {
+                                    "{}".into()
+                                } else {
+                                    vol.raw.clone()
+                                },
+                                11.,
+                            )),
+                    );
+                footer = Some(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px(px(20.))
+                        .py(px(14.))
+                        .border_t_1()
+                        .border_color(theme::border())
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(theme::faint())
+                                .child("正在被容器使用的数据卷无法删除"),
+                        )
+                        .child(
+                            btn_danger_ghost("drawer-vol-delete", Some("trash-2"), "删除数据卷").on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.drawer = None;
+                                    this.open_confirm(
+                                        ConfirmModal {
+                                            title: "删除数据卷".into(),
+                                            message: format!("确定要删除数据卷「{}」吗？卷内的持久化数据将被永久删除，无法恢复。", name_for_del),
+                                            confirm_label: "删除数据卷".into(),
+                                            danger: true,
+                                            action: ConfirmAction::RemoveVolume { name: name_for_del.clone() },
+                                        },
+                                        cx,
+                                    );
+                                },
+                            )),
+                        )
+                        .into_any_element(),
+                );
+            }
+            Drawer::Network(n) => {
+                let net = n.clone();
+                let default_net =
+                    matches!(net.name.as_str(), "bridge" | "host" | "none" | "podman");
+                body = body
+                    .child(info_card(
+                        "概要",
+                        vec![
+                            info_row("名称", net.name.clone(), true),
+                            info_row("ID", short_id(&net.id), true),
+                            info_row("驱动", net.driver.clone(), false),
+                            info_row("作用域", net.scope.clone(), false),
+                            info_row(
+                                "子网",
+                                if net.subnet.is_empty() {
+                                    "—".into()
+                                } else {
+                                    net.subnet.clone()
+                                },
+                                true,
+                            ),
+                            info_row(
+                                "网关",
+                                if net.gateway.is_empty() {
+                                    "—".into()
+                                } else {
+                                    net.gateway.clone()
+                                },
+                                true,
+                            ),
+                            info_row(
+                                "内部网络",
+                                if net.internal { "是" } else { "否" }.to_string(),
+                                false,
+                            ),
+                            info_row(
+                                "IPv6",
+                                if net.ipv6 { "已启用" } else { "未启用" }.to_string(),
+                                false,
+                            ),
+                            info_row(
+                                "创建时间",
+                                if net.created.is_empty() {
+                                    "—".into()
+                                } else {
+                                    net.created.clone()
+                                },
+                                false,
+                            ),
+                        ],
+                    ))
+                    .child(chips_card("已连接容器", &net.containers, theme::accent()))
+                    .child(pairs_card("标签", &net.labels))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(7.))
+                            .child(section_label("原始 INSPECT JSON"))
+                            .child(code_block(
+                                if net.raw.is_empty() {
+                                    "{}".into()
+                                } else {
+                                    net.raw.clone()
+                                },
+                                11.,
+                            )),
+                    );
+                let name = net.name.clone();
+                footer = Some(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .px(px(20.))
+                        .py(px(14.))
+                        .border_t_1()
+                        .border_color(theme::border())
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(theme::faint())
+                                .child(if default_net { "引擎内置网络不可删除" } else { "仍有容器连接时无法删除网络" }),
+                        )
+                        .when(!default_net, |d| {
+                            d.child(
+                                btn_danger_ghost("drawer-net-delete", Some("trash-2"), "删除网络").on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.drawer = None;
+                                        this.open_confirm(
+                                            ConfirmModal {
+                                                title: "删除网络".into(),
+                                                message: format!("确定要删除网络「{name}」吗？请确保没有容器仍在使用它。"),
+                                                confirm_label: "删除网络".into(),
+                                                danger: true,
+                                                action: ConfirmAction::RemoveNetwork { name: name.clone() },
+                                            },
+                                            cx,
+                                        );
+                                    },
+                                )),
+                            )
+                        })
+                        .into_any_element(),
+                );
+            }
+            Drawer::Pod(p) => {
+                let pod = p.clone();
+                let pod_name = pod.name.clone();
+                let mut cl = div().flex().flex_col().gap(px(4.));
+                if pod.containers.is_empty() {
+                    cl = cl.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::faint())
+                            .child("此 Pod 中没有业务容器"),
+                    );
+                }
+                for c in &pod.containers {
+                    cl = cl.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .py(px(5.))
+                            .child(dot(theme::state_color(&c.status.to_lowercase()), 6.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .text_color(theme::text())
+                                    .child(c.name.clone()),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(10.5))
+                                    .font_family(theme::FONT_MONO)
+                                    .text_color(theme::faint())
+                                    .child(short_id(&c.id)),
+                            )
+                            .child(pill(c.status.clone(), theme::muted(), theme::surface2())),
+                    );
+                }
+                body = body
+                    .child(info_card(
+                        "概要",
+                        vec![
+                            info_row("名称", pod.name.clone(), true),
+                            info_row("ID", short_id(&pod.id), true),
+                            info_row("状态", pod.state_label().to_string(), false),
+                            info_row("创建时间", pod.created.clone(), false),
+                            info_row("基础设施容器", short_id(&pod.infra_id), true),
+                            info_row(
+                                "网络",
+                                if pod.networks.is_empty() {
+                                    "—".into()
+                                } else {
+                                    pod.networks.join(", ")
+                                },
+                                true,
+                            ),
+                        ],
+                    ))
+                    .child(
+                        card_pad()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(section_label("包含的容器"))
+                            .child(cl),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(7.))
+                            .child(section_label("原始 JSON"))
+                            .child(code_block(
+                                if pod.raw.is_empty() {
+                                    "{}".into()
+                                } else {
+                                    pod.raw.clone()
+                                },
+                                11.,
+                            )),
+                    );
+                footer = Some(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .px(px(20.))
+                        .py(px(14.))
+                        .border_t_1()
+                        .border_color(theme::border())
+                        .child(
+                            btn_danger_ghost("drawer-pod-delete", Some("trash-2"), "删除 Pod").on_click(cx.listener(
+                                move |this, _, _, cx| {
+                                    this.drawer = None;
+                                    this.open_confirm(
+                                        ConfirmModal {
+                                            title: "删除 Pod".into(),
+                                            message: format!("确定要强制删除 Pod「{pod_name}」及其中的所有容器吗？未持久化的数据将丢失。"),
+                                            confirm_label: "删除 Pod".into(),
+                                            danger: true,
+                                            action: ConfirmAction::RemovePod { name: pod_name.clone() },
+                                        },
+                                        cx,
+                                    );
+                                },
+                            )),
+                        )
+                        .into_any_element(),
+                );
+            }
+            Drawer::Activity => {
+                if self.activity.is_empty() {
+                    body = body.child(empty_state(
+                        "history",
+                        theme::faint(),
+                        "还没有操作记录",
+                        "启动、停止、删除、拉取等变更操作及结果会记录在这里",
+                    ));
+                } else {
+                    let mut list = div().flex().flex_col().gap(px(8.));
+                    for a in self.activity.iter().rev().take(80) {
+                        let color = if a.ok { theme::green() } else { theme::red() };
+                        let time = chrono::Local
+                            .timestamp_opt(a.time, 0)
+                            .single()
+                            .map(|d| d.format("%H:%M:%S").to_string())
+                            .unwrap_or_default();
+                        list = list.child(
+                            div()
+                                .flex()
+                                .items_start()
+                                .gap(px(10.))
+                                .p(px(11.))
+                                .rounded(px(11.))
+                                .bg(theme::surface2().opacity(0.75))
+                                .border_1()
+                                .border_color(theme::border())
+                                .child(dot(color, 7.).mt(px(5.)))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_col()
+                                        .flex_1()
+                                        .min_w(px(0.))
+                                        .gap(px(3.))
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap(px(8.))
+                                                .child(
+                                                    div()
+                                                        .text_size(px(12.5))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(theme::text())
+                                                        .child(a.title.clone()),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(px(10.5))
+                                                        .font_family(theme::FONT_MONO)
+                                                        .text_color(theme::faint())
+                                                        .child(time),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(11.))
+                                                .line_height(px(17.))
+                                                .text_color(if a.ok {
+                                                    theme::muted()
+                                                } else {
+                                                    theme::red().opacity(0.9)
+                                                })
+                                                .child(a.detail.clone()),
+                                        ),
+                                ),
+                        );
+                    }
+                    body = body.child(list);
+                }
+                footer =
+                    Some(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px(px(20.))
+                            .py(px(14.))
+                            .border_t_1()
+                            .border_color(theme::border())
+                            .child(div().text_size(px(11.)).text_color(theme::faint()).child(
+                                format!("共 {} 条记录 · 仅保留本次会话", self.activity.len()),
+                            ))
+                            .child(
+                                btn_ghost_sm("drawer-activity-clear", Some("trash-2"), "清空记录")
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.activity.clear();
+                                        cx.notify();
+                                    })),
+                            )
+                            .into_any_element(),
+                    );
+            }
+        }
+
+        let mut panel = div()
+            .id("drawer-panel")
+            .flex()
+            .flex_col()
+            .w(px(560.))
+            .h_full()
+            .bg(theme::surface())
+            .border_l_1()
+            .border_color(theme::border_hi())
+            .shadow_lg()
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(11.))
+                    .px(px(20.))
+                    .py(px(16.))
+                    .border_b_1()
+                    .border_color(theme::border())
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .flex_none()
+                            .size(px(36.))
+                            .rounded(px(10.))
+                            .bg(icon_color.opacity(0.14))
+                            .text_color(icon_color)
+                            .child(icon(icon_name).size(px(18.))),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .gap(px(2.))
+                            .child(
+                                div()
+                                    .text_size(px(14.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme::text())
+                                    .child(title),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.5))
+                                    .text_color(theme::muted())
+                                    .truncate()
+                                    .child(subtitle),
+                            ),
+                    )
+                    .child(
+                        icon_btn("drawer-close", "x", theme::muted(), theme::text())
+                            .on_click(cx.listener(|this, _, _, cx| this.close_drawer(cx))),
+                    ),
+            )
+            .child(body);
+        if let Some(f) = footer {
+            panel = panel.child(f);
+        }
+
+        div()
+            .id("drawer-overlay")
+            .absolute()
+            .inset_0()
+            .flex()
+            .justify_end()
+            .bg(theme::overlay())
+            .on_click(cx.listener(|this, _, _, cx| this.close_drawer(cx)))
+            .child(panel)
+            .into_any_element()
+    }
+}
+
+fn error_box(err: &str) -> Div {
+    div()
+        .w_full()
+        .p(px(12.))
+        .rounded(px(10.))
+        .bg(theme::red_soft())
+        .border_1()
+        .border_color(theme::red().opacity(0.3))
+        .text_size(px(11.5))
+        .line_height(px(18.))
+        .text_color(theme::red())
+        .child(err.to_string())
+}
+
+fn mini_stat(label: &'static str, value: String, color: Rgba) -> AnyElement {
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(3.))
+        .flex_1()
+        .min_w(px(0.))
+        .p(px(10.))
+        .rounded(px(10.))
+        .bg(theme::surface2())
+        .border_1()
+        .border_color(theme::border())
+        .child(
+            div()
+                .text_size(px(10.))
+                .text_color(theme::faint())
+                .child(label),
+        )
+        .child(
+            div()
+                .text_size(px(12.5))
+                .font_family(theme::FONT_MONO)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(color)
+                .truncate()
+                .child(value),
+        )
+        .into_any_element()
+}
+
+fn info_card(title: &'static str, rows: Vec<Div>) -> Div {
+    card_pad()
+        .flex()
+        .flex_col()
+        .gap(px(3.))
+        .child(section_label(title))
+        .child(div().w_full().h(px(5.)))
+        .children(rows)
+}
+
+fn list_card(title: &'static str, items: &[String], font: &'static str) -> Div {
+    let mut col = div().flex().flex_col().gap(px(4.));
+    if items.is_empty() {
+        col = col.child(
+            div()
+                .text_size(px(12.))
+                .text_color(theme::faint())
+                .child("暂无数据"),
+        );
+    } else {
+        for it in items {
+            col = col.child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(17.))
+                    .font_family(font)
+                    .text_color(theme::text().opacity(0.88))
+                    .child(it.clone()),
+            );
+        }
+    }
+    card_pad()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(section_label(title))
+        .child(col)
+}
+
+fn chips_card(title: &'static str, items: &[String], color: Rgba) -> Div {
+    let mut wrap = div().flex().items_center().gap(px(5.)).flex_wrap();
+    if items.is_empty() {
+        wrap = wrap.child(
+            div()
+                .text_size(px(12.))
+                .text_color(theme::faint())
+                .child("暂无"),
+        );
+    } else {
+        for it in items {
+            wrap = wrap.child(
+                div()
+                    .px(px(7.))
+                    .py(px(3.))
+                    .rounded(px(6.))
+                    .bg(color.opacity(0.11))
+                    .text_color(color)
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(10.5))
+                    .child(it.clone()),
+            );
+        }
+    }
+    card_pad()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .child(section_label(title))
+        .child(wrap)
+}
+
+fn pairs_card(title: &'static str, map: &std::collections::BTreeMap<String, String>) -> Div {
+    let rows: Vec<Div> = if map.is_empty() {
+        vec![
+            div()
+                .py(px(4.))
+                .text_size(px(11.5))
+                .text_color(theme::faint())
+                .child("暂无"),
+        ]
+    } else {
+        map.iter().map(|(k, v)| kv_row(k, v, 132.)).collect()
+    };
+    info_card(title, rows)
+}
+
+fn theme_help_box(items: &[(&'static str, &'static str)]) -> Div {
+    let mut col = div()
+        .flex()
+        .flex_col()
+        .gap(px(7.))
+        .p(px(12.))
+        .rounded(px(10.))
+        .bg(theme::code_bg())
+        .border_1()
+        .border_color(theme::border());
+    for (k, v) in items {
+        col = col.child(
+            div()
+                .flex()
+                .items_start()
+                .gap(px(8.))
+                .text_size(px(11.5))
+                .line_height(px(17.))
+                .child(
+                    div()
+                        .flex_none()
+                        .w(px(86.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::text().opacity(0.9))
+                        .child(*k),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .font_family(theme::FONT_MONO)
+                        .text_color(theme::muted())
+                        .child(*v),
+                ),
+        );
+    }
+    col
+}

@@ -1,0 +1,2216 @@
+use crate::app::*;
+use crate::backend::audit::audit_containers;
+use crate::backend::config as cfg;
+use crate::backend::engine::{self, PruneKind};
+use crate::backend::models::*;
+use crate::backend::registry::{self, UpdateStatus};
+use crate::backend::stream::LineStream;
+use crate::input::{InputEvent, TextInput};
+use gpui::prelude::*;
+use gpui::{Context, Entity, Focusable, ScrollHandle};
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+pub fn ellipsize(s: &str, max: usize) -> String {
+    let line = s
+        .lines()
+        .map(|l| l.trim())
+        .find(|l| !l.is_empty())
+        .unwrap_or("");
+    if line.chars().count() <= max {
+        line.to_string()
+    } else {
+        let mut out: String = line.chars().take(max).collect();
+        out.push('…');
+        out
+    }
+}
+
+impl Whaler {
+    // ─────────────────────────────────────────────────────────────────────────
+    // Notifications
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn toast(
+        &mut self,
+        kind: ToastKind,
+        title: impl Into<String>,
+        message: impl Into<String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.toast_seq = self.toast_seq.wrapping_add(1);
+        self.toasts.push(Toast {
+            id: self.toast_seq,
+            kind,
+            title: title.into(),
+            message: message.into(),
+            born: Instant::now(),
+        });
+        if self.toasts.len() > 5 {
+            let drop = self.toasts.len() - 5;
+            self.toasts.drain(0..drop);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn dismiss_toast(&mut self, id: u64, cx: &mut Context<Self>) {
+        self.toasts.retain(|t| t.id != id);
+        cx.notify();
+    }
+
+    pub(crate) fn push_activity(
+        &mut self,
+        title: impl Into<String>,
+        ok: bool,
+        detail: impl Into<String>,
+    ) {
+        self.activity.push(ActivityEntry {
+            time: chrono::Utc::now().timestamp(),
+            title: title.into(),
+            ok,
+            detail: detail.into(),
+        });
+        if self.activity.len() > 150 {
+            let drop = self.activity.len() - 150;
+            self.activity.drain(0..drop);
+        }
+    }
+
+    pub(crate) fn finish_task(
+        &mut self,
+        title: String,
+        result: Result<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.pending_tasks = self.pending_tasks.saturating_sub(1);
+        match result {
+            Ok(msg) => {
+                self.push_activity(title.clone(), true, msg.clone());
+                self.toast(ToastKind::Success, title, ellipsize(&msg, 160), cx);
+            }
+            Err(e) => {
+                self.push_activity(title.clone(), false, e.clone());
+                self.toast(ToastKind::Error, title, ellipsize(&e, 200), cx);
+            }
+        }
+        self.refresh_all(cx);
+    }
+
+    pub(crate) fn run_task<F>(&mut self, title: impl Into<String>, cx: &mut Context<Self>, op: F)
+    where
+        F: FnOnce(&Profile) -> Result<String, String> + Send + 'static,
+    {
+        let Some(profile) = self.profile() else {
+            self.toast(
+                ToastKind::Error,
+                "未选择引擎",
+                "请先在设置中添加一个 Docker 或 Podman 连接",
+                cx,
+            );
+            return;
+        };
+        let title = title.into();
+        self.pending_tasks += 1;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = cx.background_spawn(async move { op(&profile) }).await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                this.finish_task(title, result, cx);
+            });
+        })
+        .detach();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Snapshot refresh
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn refresh_all(&mut self, cx: &mut Context<Self>) {
+        let Some(profile) = self.profile() else {
+            self.toast(
+                ToastKind::Error,
+                "未选择引擎",
+                "请先在设置中添加一个 Docker 或 Podman 连接",
+                cx,
+            );
+            return;
+        };
+        self.generation = self.generation.wrapping_add(1);
+        let generation = self.generation;
+        self.refreshing = true;
+        if !self.initial_loaded {
+            self.loading = true;
+        }
+        let secs = if self.config.refresh_secs == 0 {
+            30
+        } else {
+            self.config.refresh_secs.max(2)
+        };
+        self.next_auto_refresh = Instant::now() + Duration::from_secs(secs);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let snap = cx
+                .background_spawn(async move { engine::fetch_snapshot(&profile) })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                if this.generation == generation {
+                    this.apply_snapshot(snap, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn refresh_now(&mut self, cx: &mut Context<Self>) {
+        self.refresh_all(cx);
+        if let Some(focus) = &self.focus {
+            if focus.tab == ContainerTab::Logs && !focus.follow && !focus.log_loading {
+                self.load_focus_logs(cx);
+            }
+        }
+    }
+
+    fn apply_snapshot(&mut self, snap: Snapshot, cx: &mut Context<Self>) {
+        let was_connected = self.snapshot.info.connected;
+        let now_connected = snap.info.connected;
+        self.refreshing = false;
+        self.loading = false;
+        self.initial_loaded = true;
+        self.last_updated = Some(chrono::Utc::now().timestamp());
+        self.snapshot = snap;
+        if now_connected && !was_connected && self.event_stream.is_none() && self.events.is_empty()
+        {
+            self.start_events(true, cx);
+        }
+
+        // prune selection
+        let valid: HashSet<String> = self
+            .snapshot
+            .containers
+            .iter()
+            .map(|c| c.id.clone())
+            .collect();
+        self.selected_containers.retain(|id| valid.contains(id));
+
+        // resource history
+        let mut total_cpu: f32 = self
+            .snapshot
+            .stats
+            .iter()
+            .map(|s| s.cpu_percent as f32)
+            .sum();
+        if total_cpu == 0.0 {
+            total_cpu = 0.0;
+        }
+        let total_mem: u64 = self.snapshot.stats.iter().map(|s| s.mem_usage).sum();
+        self.cpu_history.push_back(total_cpu);
+        self.mem_history.push_back(total_mem);
+        while self.cpu_history.len() > HISTORY_LEN {
+            self.cpu_history.pop_front();
+        }
+        while self.mem_history.len() > HISTORY_LEN {
+            self.mem_history.pop_front();
+        }
+
+        if self.snapshot.info.connected && self.focus.is_some() {
+            let focus_id = self
+                .focus
+                .as_ref()
+                .map(|f| f.id.clone())
+                .unwrap_or_default();
+            let exists = self
+                .snapshot
+                .containers
+                .iter()
+                .any(|c| c.id == focus_id || c.id.starts_with(&focus_id) || c.name == focus_id);
+            if exists {
+                self.reload_focus_detail(cx);
+            }
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn start_ticker(&mut self, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(300))
+                    .await;
+                let alive = this
+                    .update(cx, |this: &mut Whaler, cx| this.on_tick(cx))
+                    .is_ok();
+                if !alive {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn on_tick(&mut self, cx: &mut Context<Self>) {
+        let mut changed = false;
+        let kind = self.config.active().map(|p| p.kind);
+
+        // ── Events stream ──
+        let mut new_lines: Vec<String> = vec![];
+        let mut ended = false;
+        if let Some(stream) = &self.event_stream {
+            let snap = stream.snapshot();
+            if snap.len() > self.event_seen {
+                new_lines.extend_from_slice(&snap[self.event_seen..]);
+                self.event_seen = snap.len();
+            }
+            ended = !stream.is_running();
+        }
+        if !new_lines.is_empty() {
+            if let Some(kind) = kind {
+                for line in &new_lines {
+                    if let Some(ev) = engine::parse_event_line(kind, line) {
+                        self.events.insert(0, ev);
+                        changed = true;
+                    }
+                }
+                if self.events.len() > 500 {
+                    self.events.truncate(500);
+                }
+            }
+        }
+        if ended && self.event_stream.is_some() {
+            // Consume any lines the reader threads pushed after the snapshot above.
+            if let Some(stream) = &self.event_stream {
+                let snap = stream.snapshot();
+                if snap.len() > self.event_seen {
+                    if let Some(kind) = kind {
+                        for line in &snap[self.event_seen..] {
+                            if let Some(ev) = engine::parse_event_line(kind, line) {
+                                self.events.insert(0, ev);
+                            }
+                        }
+                    }
+                    self.event_seen = snap.len();
+                }
+            }
+            self.event_stream = None;
+            self.event_seen = 0;
+            self.events_following = false;
+            changed = true;
+        }
+
+        // ── Container log stream ──
+        if let Some(focus) = &mut self.focus {
+            let mut fresh: Vec<String> = vec![];
+            let mut log_ended = false;
+            if let Some(stream) = &focus.log_stream {
+                let snap = stream.snapshot();
+                if snap.len() > focus.log_seen {
+                    fresh.extend_from_slice(&snap[focus.log_seen..]);
+                    focus.log_seen = snap.len();
+                }
+                log_ended = !stream.is_running();
+            }
+            if !fresh.is_empty() {
+                for line in &fresh {
+                    focus.logs.push_str(&engine::clean_log_line(line));
+                    focus.logs.push('\n');
+                }
+                if focus.logs.len() > 260_000 {
+                    let cut = focus.logs.len() - 200_000;
+                    let cut = focus.logs[cut..]
+                        .find('\n')
+                        .map(|i| cut + i + 1)
+                        .unwrap_or(cut);
+                    focus.logs.drain(0..cut.min(focus.logs.len()));
+                }
+                focus.log_scroll.scroll_to_bottom();
+                changed = true;
+            }
+            if log_ended && focus.log_stream.is_some() {
+                focus.log_stream = None;
+                focus.follow = false;
+                focus.log_seen = 0;
+                changed = true;
+            }
+        }
+
+        // ── Toast expiry ──
+        let now = Instant::now();
+        let before = self.toasts.len();
+        self.toasts.retain(|t| {
+            let ttl = match t.kind {
+                ToastKind::Error => Duration::from_millis(9000),
+                _ => Duration::from_millis(5200),
+            };
+            now.duration_since(t.born) < ttl
+        });
+        if self.toasts.len() != before {
+            changed = true;
+        }
+
+        // ── Auto refresh ──
+        if self.initial_loaded
+            && self.config.refresh_secs > 0
+            && self.pending_tasks == 0
+            && !self.refreshing
+            && now >= self.next_auto_refresh
+        {
+            self.refresh_all(cx);
+        }
+        if changed {
+            cx.notify();
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Profiles
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn next_profile_id(&self) -> Option<String> {
+        let enabled: Vec<&Profile> = self
+            .config
+            .profiles
+            .iter()
+            .filter(|p| p.enabled && p.id != self.active_profile_id())
+            .collect();
+        enabled.first().map(|p| p.id.clone())
+    }
+
+    pub(crate) fn switch_profile(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(profile) = self.config.profiles.iter().find(|p| p.id == id).cloned() else {
+            return;
+        };
+        let same = self.config.active_profile == profile.id;
+        self.engine_menu_open = false;
+        if same && self.initial_loaded && !self.refreshing {
+            cx.notify();
+            return;
+        }
+        self.stop_events();
+        self.stop_focus_log();
+        self.terminal_sub = None;
+        self.focus = None;
+        self.config.active_profile = profile.id.clone();
+        let _ = cfg::save_config(&self.config);
+        self.epoch = self.epoch.wrapping_add(1);
+        self.snapshot = Snapshot::default();
+        self.initial_loaded = false;
+        self.loading = true;
+        self.refreshing = false;
+        self.last_updated = None;
+        self.selected_containers.clear();
+        self.container_filter = ContainerFilter::All;
+        self.image_filter = ImageFilter::All;
+        self.query.clear();
+        self.search_input
+            .update(cx, |input, cx| input.set_value_silent("", cx));
+        self.updates.clear();
+        self.updates_scanning = false;
+        self.updates_last_scan = None;
+        self.audit = None;
+        self.audit_loading = false;
+        self.audit_filter = AuditFilter::All;
+        self.audit_errors = 0;
+        self.events.clear();
+        self.events_filter = EventsFilter::All;
+        self.cpu_history.clear();
+        self.mem_history.clear();
+        self.modal = Modal::None;
+        self.modal_subs.clear();
+        self.drawer = None;
+        self.pending_focus = None;
+        self.refresh_all(cx);
+        self.start_events(true, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn remove_profile(&mut self, id: String, cx: &mut Context<Self>) {
+        if self.config.profiles.len() <= 1 {
+            self.toast(ToastKind::Error, "无法删除", "至少需要保留一个引擎连接", cx);
+            return;
+        }
+        let was_active = self.config.active_profile == id;
+        let name = self
+            .config
+            .profiles
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.name.clone())
+            .unwrap_or_default();
+        self.config.profiles.retain(|p| p.id != id);
+        if was_active {
+            let next = self.config.profiles[0].id.clone();
+            // Keep the (now dangling) active id so switch_profile performs the full reset.
+            self.config.active_profile = id;
+            self.switch_profile(next, cx);
+        } else {
+            let _ = cfg::save_config(&self.config);
+            cx.notify();
+        }
+        self.toast(ToastKind::Info, "已删除连接", name, cx);
+    }
+
+    pub(crate) fn set_refresh_secs(&mut self, secs: u64, cx: &mut Context<Self>) {
+        self.config.refresh_secs = secs;
+        let _ = cfg::save_config(&self.config);
+        let wait = if secs == 0 { 30 } else { secs.max(2) };
+        self.next_auto_refresh = Instant::now() + Duration::from_secs(wait);
+        cx.notify();
+    }
+
+    pub(crate) fn remove_preset(&mut self, id: &str, cx: &mut Context<Self>) {
+        let before = self.config.presets.len();
+        self.config.presets.retain(|p| p.id != id);
+        if self.config.presets.len() != before {
+            let _ = cfg::save_config(&self.config);
+            cx.notify();
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Navigation & overlays
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn navigate(&mut self, page: Page, cx: &mut Context<Self>) {
+        if self.page == Page::Containers && page != Page::Containers {
+            self.close_focus(cx);
+            self.selected_containers.clear();
+        }
+        self.page = page;
+        self.engine_menu_open = false;
+        self.drawer = None;
+        self.query.clear();
+        self.search_input
+            .update(cx, |input, cx| input.set_value_silent("", cx));
+        if page == Page::Security && self.audit.is_none() && !self.audit_loading {
+            self.run_audit(cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn close_overlay(&mut self, cx: &mut Context<Self>) {
+        if !self.modal.is_none() {
+            self.close_modal(cx);
+        } else if self.drawer.is_some() {
+            self.close_drawer(cx);
+        } else if self.engine_menu_open {
+            self.engine_menu_open = false;
+            cx.notify();
+        } else if self.focus.is_some() {
+            self.close_focus(cx);
+        }
+    }
+
+    pub(crate) fn close_modal(&mut self, cx: &mut Context<Self>) {
+        self.modal = Modal::None;
+        self.modal_subs.clear();
+        self.pending_focus = None;
+        cx.notify();
+    }
+
+    pub(crate) fn close_drawer(&mut self, cx: &mut Context<Self>) {
+        self.drawer = None;
+        cx.notify();
+    }
+
+    pub(crate) fn close_focus(&mut self, cx: &mut Context<Self>) {
+        self.stop_focus_log();
+        self.terminal_sub = None;
+        self.focus = None;
+        cx.notify();
+    }
+
+    fn stop_focus_log(&mut self) {
+        if let Some(focus) = &mut self.focus {
+            if let Some(stream) = focus.log_stream.take() {
+                stream.stop();
+            }
+            focus.follow = false;
+            focus.log_seen = 0;
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Modal plumbing
+    // ─────────────────────────────────────────────────────────────────────────
+
+    fn begin_modal(&mut self) {
+        self.modal_subs.clear();
+        self.drawer = None;
+        self.engine_menu_open = false;
+        self.modal = Modal::None;
+        self.pending_focus = None;
+    }
+
+    fn make_input(
+        &mut self,
+        cx: &mut Context<Self>,
+        placeholder: &'static str,
+        initial: &str,
+        mono: bool,
+    ) -> Entity<TextInput> {
+        let initial = initial.to_string();
+        cx.new(|cx| TextInput::new(cx, placeholder, initial).monospace(mono))
+    }
+
+    fn track_modal_inputs(&mut self, cx: &mut Context<Self>, inputs: &[Entity<TextInput>]) {
+        for input in inputs {
+            let sub = cx.subscribe(
+                input,
+                |this: &mut Whaler, _input, ev: &InputEvent, cx| match ev {
+                    InputEvent::Change(_) => {
+                        if let Modal::Palette(p) = &mut this.modal {
+                            p.selected = 0;
+                        }
+                        cx.notify();
+                    }
+                    InputEvent::Submit(_) => this.submit_modal(cx),
+                    InputEvent::Cancel => this.close_modal(cx),
+                    InputEvent::Up => this.palette_move(-1, cx),
+                    InputEvent::Down => this.palette_move(1, cx),
+                },
+            );
+            self.modal_subs.push(sub);
+        }
+    }
+
+    fn focus_input(&mut self, input: &Entity<TextInput>, cx: &Context<Self>) {
+        self.pending_focus = Some(input.read(cx).focus_handle(cx));
+    }
+
+    pub(crate) fn open_run_modal(&mut self, prefill: Option<RunSpec>, cx: &mut Context<Self>) {
+        let spec = prefill.unwrap_or_default();
+        self.begin_modal();
+        let image = self.make_input(cx, "nginx:alpine", &spec.image, false);
+        let name = self.make_input(cx, "可选，例如 web", &spec.name, false);
+        let ports = self.make_input(
+            cx,
+            "8080:80, 127.0.0.1:5432:5432",
+            &spec.ports.join(", "),
+            true,
+        );
+        let env = self.make_input(
+            cx,
+            "KEY=VALUE, POSTGRES_PASSWORD=secret",
+            &spec.env.join(", "),
+            true,
+        );
+        let volumes = self.make_input(
+            cx,
+            "my-data:/var/lib/data, /host/path:/app:ro",
+            &spec.volumes.join(", "),
+            true,
+        );
+        let command = self.make_input(
+            cx,
+            "留空使用镜像默认命令，例如 nginx -g 'daemon off;'",
+            &spec.command,
+            true,
+        );
+        let network = self.make_input(cx, "留空使用默认网络", &spec.network, false);
+        let workdir = self.make_input(cx, "/app", &spec.working_dir, false);
+        let memory = self.make_input(cx, "512m", &spec.memory, false);
+        let cpus = self.make_input(cx, "1.5", &spec.cpus, false);
+        let template_name = self.make_input(cx, "模板名称（可选）", "", false);
+        let restart = if spec.restart.trim().is_empty() {
+            "unless-stopped".to_string()
+        } else {
+            spec.restart.clone()
+        };
+        self.modal = Modal::Run(RunModal {
+            image: image.clone(),
+            name: name.clone(),
+            ports: ports.clone(),
+            env: env.clone(),
+            volumes: volumes.clone(),
+            command: command.clone(),
+            network: network.clone(),
+            workdir: workdir.clone(),
+            memory: memory.clone(),
+            cpus: cpus.clone(),
+            template_name: template_name.clone(),
+            restart,
+            privileged: spec.privileged,
+            auto_remove: spec.auto_remove,
+            publish_all: spec.publish_all,
+            save_template: false,
+        });
+        self.track_modal_inputs(
+            cx,
+            &[
+                image.clone(),
+                name,
+                ports,
+                env,
+                volumes,
+                command,
+                network,
+                workdir,
+                memory,
+                cpus,
+                template_name,
+            ],
+        );
+        self.focus_input(&image, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_pull_modal(&mut self, prefill: Option<&str>, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let reference = self.make_input(
+            cx,
+            "例如 nginx:alpine 或 ghcr.io/owner/app:1.2",
+            prefill.unwrap_or(""),
+            true,
+        );
+        self.modal = Modal::Pull(PullModal {
+            reference: reference.clone(),
+        });
+        self.track_modal_inputs(cx, &[reference.clone()]);
+        self.focus_input(&reference, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_create_volume_modal(&mut self, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let name = self.make_input(cx, "例如 app-data", "", true);
+        let driver = self.make_input(cx, "local", "local", false);
+        let labels = self.make_input(cx, "env=dev, team=platform（可选）", "", true);
+        self.modal = Modal::CreateVolume(CreateVolumeModal {
+            name: name.clone(),
+            driver: driver.clone(),
+            labels: labels.clone(),
+        });
+        self.track_modal_inputs(cx, &[name.clone(), driver, labels]);
+        self.focus_input(&name, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_create_network_modal(&mut self, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let name = self.make_input(cx, "例如 web-net", "", true);
+        let subnet = self.make_input(cx, "172.30.0.0/16（可选）", "", true);
+        let gateway = self.make_input(cx, "172.30.0.1（可选）", "", true);
+        self.modal = Modal::CreateNetwork(CreateNetworkModal {
+            name: name.clone(),
+            subnet: subnet.clone(),
+            gateway: gateway.clone(),
+            driver: "bridge".into(),
+            internal: false,
+        });
+        self.track_modal_inputs(cx, &[name.clone(), subnet, gateway]);
+        self.focus_input(&name, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_create_pod_modal(&mut self, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let name = self.make_input(cx, "例如 media-pod", "", true);
+        let ports = self.make_input(cx, "8080:80, 8443:443（可选）", "", true);
+        let share = self.make_input(cx, "net,uts,ipc,pid", "net,uts,ipc,pid", true);
+        self.modal = Modal::CreatePod(CreatePodModal {
+            name: name.clone(),
+            ports: ports.clone(),
+            share: share.clone(),
+        });
+        self.track_modal_inputs(cx, &[name.clone(), ports, share]);
+        self.focus_input(&name, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_add_profile_modal(&mut self, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let name = self.make_input(cx, "例如 生产 Docker", "", false);
+        let binary = self.make_input(cx, "docker 或 /usr/local/bin/podman", "", true);
+        let args = self.make_input(cx, "--context prod 或 --host ssh://user@host", "", true);
+        self.modal = Modal::AddProfile(AddProfileModal {
+            name: name.clone(),
+            binary: binary.clone(),
+            args: args.clone(),
+            kind: EngineKind::Docker,
+        });
+        self.track_modal_inputs(cx, &[name.clone(), binary, args]);
+        self.focus_input(&name, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_rename_modal(
+        &mut self,
+        id: String,
+        current: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin_modal();
+        let name = self.make_input(cx, "新的容器名称", &current, false);
+        self.modal = Modal::Rename(RenameModal {
+            id,
+            name: name.clone(),
+        });
+        self.track_modal_inputs(cx, &[name.clone()]);
+        self.focus_input(&name, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_tag_modal(
+        &mut self,
+        source: String,
+        current: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin_modal();
+        let target = self.make_input(cx, "例如 myapp:v1.2", &current, true);
+        self.modal = Modal::TagImage(TagImageModal {
+            source,
+            target: target.clone(),
+        });
+        self.track_modal_inputs(cx, &[target.clone()]);
+        self.focus_input(&target, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_confirm(&mut self, confirm: ConfirmModal, cx: &mut Context<Self>) {
+        self.begin_modal();
+        self.modal = Modal::Confirm(confirm);
+        cx.notify();
+    }
+
+    pub(crate) fn open_palette(&mut self, cx: &mut Context<Self>) {
+        if matches!(self.modal, Modal::Palette(_)) {
+            self.close_modal(cx);
+            return;
+        }
+        self.begin_modal();
+        let input = self.make_input(cx, "输入命令或页面名称…", "", false);
+        self.modal = Modal::Palette(PaletteModal {
+            input: input.clone(),
+            selected: 0,
+        });
+        self.track_modal_inputs(cx, &[input.clone()]);
+        self.focus_input(&input, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn submit_modal(&mut self, cx: &mut Context<Self>) {
+        let modal = self.modal.clone();
+        match modal {
+            Modal::None => {}
+            Modal::Palette(_) => self.palette_execute(cx),
+            Modal::Run(m) => {
+                let spec = m.spec(cx);
+                if spec.image.trim().is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        "请填写镜像名称",
+                        "例如 nginx:alpine 或 redis:7-alpine",
+                        cx,
+                    );
+                    self.focus_input(&m.image, cx);
+                    return;
+                }
+                let save = m.save_template;
+                let tpl_name = m.template_name.read(cx).value().trim().to_string();
+                self.close_modal(cx);
+                if save {
+                    let display_name = if tpl_name.is_empty() {
+                        if spec.name.is_empty() {
+                            spec.image.clone()
+                        } else {
+                            spec.name.clone()
+                        }
+                    } else {
+                        tpl_name
+                    };
+                    let description = format!("{} · 自定义模板", spec.image);
+                    let preset = cfg::new_preset(&display_name, &description, spec.clone());
+                    self.config.presets.push(preset);
+                    match cfg::save_config(&self.config) {
+                        Ok(()) => self.toast(ToastKind::Info, "已保存启动模板", display_name, cx),
+                        Err(e) => self.toast(ToastKind::Error, "模板保存失败", e, cx),
+                    }
+                }
+                self.start_run(spec, cx);
+            }
+            Modal::Pull(m) => {
+                let reference = m.reference.read(cx).value().trim().to_string();
+                if reference.is_empty() {
+                    self.toast(ToastKind::Error, "请输入镜像名称", "例如 nginx:alpine", cx);
+                    self.focus_input(&m.reference, cx);
+                    return;
+                }
+                self.close_modal(cx);
+                let title = format!("拉取镜像 {reference}");
+                let reference_clone = reference.clone();
+                self.run_task(title, cx, move |p| engine::pull_image(p, &reference_clone));
+            }
+            Modal::CreateVolume(m) => {
+                let name = m.name.read(cx).value().trim().to_string();
+                if name.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        "请填写数据卷名称",
+                        "名称只能包含字母、数字、下划线和连字符",
+                        cx,
+                    );
+                    self.focus_input(&m.name, cx);
+                    return;
+                }
+                let driver = m.driver.read(cx).value().trim().to_string();
+                let labels = m.labels.read(cx).value();
+                self.close_modal(cx);
+                let title = format!("创建数据卷 {name}");
+                self.run_task(title, cx, move |p| {
+                    engine::create_volume(p, &name, &driver, &labels)
+                });
+            }
+            Modal::CreateNetwork(m) => {
+                let name = m.name.read(cx).value().trim().to_string();
+                if name.is_empty() {
+                    self.toast(ToastKind::Error, "请填写网络名称", "例如 web-net", cx);
+                    self.focus_input(&m.name, cx);
+                    return;
+                }
+                let subnet = m.subnet.read(cx).value().trim().to_string();
+                let gateway = m.gateway.read(cx).value().trim().to_string();
+                let driver = m.driver.clone();
+                let internal = m.internal;
+                self.close_modal(cx);
+                let title = format!("创建网络 {name}");
+                self.run_task(title, cx, move |p| {
+                    engine::create_network(p, &name, &driver, &subnet, &gateway, internal)
+                });
+            }
+            Modal::CreatePod(m) => {
+                let name = m.name.read(cx).value().trim().to_string();
+                if name.is_empty() {
+                    self.toast(ToastKind::Error, "请填写 Pod 名称", "例如 media-pod", cx);
+                    self.focus_input(&m.name, cx);
+                    return;
+                }
+                let ports = split_list(&m.ports.read(cx).value());
+                let share = m.share.read(cx).value().trim().to_string();
+                if self
+                    .profile()
+                    .map(|p| !p.kind.supports_pods())
+                    .unwrap_or(true)
+                {
+                    self.toast(
+                        ToastKind::Error,
+                        "当前引擎不支持 Pod",
+                        "请切换到 Podman 连接后再创建 Pod",
+                        cx,
+                    );
+                    return;
+                }
+                self.close_modal(cx);
+                let title = format!("创建 Pod {name}");
+                self.run_task(title, cx, move |p| {
+                    engine::create_pod(p, &name, &ports, &share)
+                });
+            }
+            Modal::AddProfile(m) => {
+                let name = m.name.read(cx).value();
+                let binary = m.binary.read(cx).value();
+                let args = m.args.read(cx).value();
+                let kind = m.kind;
+                let profile = cfg::new_profile(&name, kind, &binary, &args);
+                let id = profile.id.clone();
+                let label = profile.name.clone();
+                self.config.profiles.push(profile);
+                self.close_modal(cx);
+                match cfg::save_config(&self.config) {
+                    Ok(()) => self.toast(ToastKind::Info, "已添加引擎连接", label, cx),
+                    Err(e) => self.toast(ToastKind::Error, "配置保存失败", e, cx),
+                }
+                self.switch_profile(id, cx);
+            }
+            Modal::Rename(m) => {
+                let name = m.name.read(cx).value().trim().to_string();
+                if name.is_empty() {
+                    self.toast(ToastKind::Error, "名称不能为空", "请输入新的容器名称", cx);
+                    self.focus_input(&m.name, cx);
+                    return;
+                }
+                self.close_modal(cx);
+                let id = m.id;
+                let title = format!("重命名容器为 {name}");
+                let new_id = id.clone();
+                let new_name = name.clone();
+                self.run_task(title, cx, move |p| {
+                    engine::rename_container(p, &id, &new_name)
+                });
+                if let Some(focus) = &mut self.focus {
+                    if focus.id == new_id {
+                        // keep focus; detail reload resolves by ID
+                    }
+                }
+            }
+            Modal::TagImage(m) => {
+                let target = m.target.read(cx).value().trim().to_string();
+                if target.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        "请输入新的镜像标签",
+                        "例如 myapp:v1.2",
+                        cx,
+                    );
+                    self.focus_input(&m.target, cx);
+                    return;
+                }
+                self.close_modal(cx);
+                let source = m.source;
+                let title = format!("标记镜像为 {target}");
+                self.run_task(title, cx, move |p| engine::tag_image(p, &source, &target));
+            }
+            Modal::Confirm(m) => {
+                self.close_modal(cx);
+                self.execute_confirm(m.action, cx);
+            }
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Command palette
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn palette_items(&self) -> Vec<PaletteItem> {
+        let supports_pods = self
+            .config
+            .active()
+            .map(|p| p.kind.supports_pods())
+            .unwrap_or(false);
+        let mut items = vec![
+            PaletteItem {
+                id: "act:run",
+                title: "运行容器",
+                subtitle: "从镜像创建并启动新容器",
+                icon: "rocket",
+                category: "操作",
+            },
+            PaletteItem {
+                id: "act:pull",
+                title: "拉取镜像",
+                subtitle: "从远程仓库下载镜像",
+                icon: "download",
+                category: "操作",
+            },
+            PaletteItem {
+                id: "act:audit",
+                title: "安全巡检",
+                subtitle: "运行离线静态配置检查并生成评分",
+                icon: "shield-check",
+                category: "洞察",
+            },
+            PaletteItem {
+                id: "act:refresh",
+                title: "刷新当前引擎",
+                subtitle: "立即重新获取容器、镜像与资源统计",
+                icon: "rotate-cw",
+                category: "操作",
+            },
+            PaletteItem {
+                id: "act:events",
+                title: "暂停 / 恢复事件流",
+                subtitle: "切换实时引擎事件监听",
+                icon: "activity",
+                category: "洞察",
+            },
+        ];
+        if self.config.profiles.len() > 1 {
+            items.push(PaletteItem {
+                id: "act:switch-engine",
+                title: "切换引擎",
+                subtitle: "在 Docker 与 Podman 连接之间切换",
+                icon: "zap",
+                category: "操作",
+            });
+        }
+        items.push(PaletteItem {
+            id: "act:add-profile",
+            title: "添加引擎连接",
+            subtitle: "连接本地或远程 Docker / Podman",
+            icon: "server",
+            category: "设置",
+        });
+        for page in Page::PRIMARY_NAV
+            .iter()
+            .chain(Page::INSIGHT_NAV.iter())
+            .chain(std::iter::once(&Page::Settings))
+        {
+            items.push(PaletteItem {
+                id: page.nav_id(),
+                title: page.title(),
+                subtitle: page.subtitle(),
+                icon: page.icon(),
+                category: "跳转",
+            });
+        }
+        items.extend([
+            PaletteItem {
+                id: "act:scan-updates",
+                title: "检查镜像更新",
+                subtitle: "对比本地与远程仓库摘要",
+                icon: "refresh-cw",
+                category: "洞察",
+            },
+            PaletteItem {
+                id: "act:create-volume",
+                title: "新建数据卷",
+                subtitle: "创建命名数据卷",
+                icon: "database",
+                category: "操作",
+            },
+            PaletteItem {
+                id: "act:create-network",
+                title: "新建网络",
+                subtitle: "创建自定义容器网络",
+                icon: "network",
+                category: "操作",
+            },
+            PaletteItem {
+                id: "act:activity",
+                title: "打开活动日志",
+                subtitle: "查看本次会话中的变更操作与结果",
+                icon: "history",
+                category: "洞察",
+            },
+            PaletteItem {
+                id: "act:clear-filter",
+                title: "清除当前筛选",
+                subtitle: "清空搜索框与筛选条件",
+                icon: "filter",
+                category: "操作",
+            },
+        ]);
+        if supports_pods {
+            items.push(PaletteItem {
+                id: "act:create-pod",
+                title: "创建 Pod",
+                subtitle: "Podman 专属：创建共享命名空间的容器组",
+                icon: "component",
+                category: "操作",
+            });
+        }
+        items
+    }
+
+    pub(crate) fn palette_filtered(&self, cx: &Context<Self>) -> Vec<PaletteItem> {
+        let query = match &self.modal {
+            Modal::Palette(p) => p.input.read(cx).value().trim().to_lowercase(),
+            _ => String::new(),
+        };
+        let all = self.palette_items();
+        if query.is_empty() {
+            return all.into_iter().take(PALETTE_EMPTY_LIMIT).collect();
+        }
+        let terms: Vec<&str> = query.split_whitespace().collect();
+        all.into_iter()
+            .filter(|it| {
+                let hay = format!("{} {} {} {}", it.title, it.subtitle, it.category, it.id)
+                    .to_lowercase();
+                terms.iter().all(|t| hay.contains(t))
+            })
+            .collect()
+    }
+
+    pub(crate) fn palette_move(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let len = self.palette_filtered(cx).len();
+        if len == 0 {
+            return;
+        }
+        if let Modal::Palette(p) = &mut self.modal {
+            let cur = p.selected as isize;
+            p.selected = (cur + delta).rem_euclid(len as isize) as usize;
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn palette_execute(&mut self, cx: &mut Context<Self>) {
+        let items = self.palette_filtered(cx);
+        let selected = match &self.modal {
+            Modal::Palette(p) => p.selected,
+            _ => return,
+        };
+        let Some(item) = items
+            .get(selected.min(items.len().saturating_sub(1)))
+            .cloned()
+        else {
+            return;
+        };
+        self.close_modal(cx);
+        match item.id {
+            "nav:dashboard" => self.navigate(Page::Dashboard, cx),
+            "nav:containers" => self.navigate(Page::Containers, cx),
+            "nav:images" => self.navigate(Page::Images, cx),
+            "nav:volumes" => self.navigate(Page::Volumes, cx),
+            "nav:networks" => self.navigate(Page::Networks, cx),
+            "nav:stacks" => self.navigate(Page::Stacks, cx),
+            "nav:pods" => self.navigate(Page::Pods, cx),
+            "nav:cleanup" => self.navigate(Page::Cleanup, cx),
+            "nav:security" => self.navigate(Page::Security, cx),
+            "nav:updates" => self.navigate(Page::Updates, cx),
+            "nav:events" => self.navigate(Page::Events, cx),
+            "nav:settings" => self.navigate(Page::Settings, cx),
+            "act:run" => self.open_run_modal(None, cx),
+            "act:pull" => self.open_pull_modal(None, cx),
+            "act:audit" => {
+                self.navigate(Page::Security, cx);
+                self.run_audit(cx);
+            }
+            "act:refresh" => self.refresh_now(cx),
+            "act:events" => self.toggle_events_follow(cx),
+            "act:switch-engine" => {
+                if let Some(next) = self.next_profile_id() {
+                    self.switch_profile(next, cx);
+                }
+            }
+            "act:add-profile" => self.open_add_profile_modal(cx),
+            "act:scan-updates" => {
+                self.navigate(Page::Updates, cx);
+                self.scan_updates(cx);
+            }
+            "act:create-volume" => self.open_create_volume_modal(cx),
+            "act:create-network" => self.open_create_network_modal(cx),
+            "act:create-pod" => self.open_create_pod_modal(cx),
+            "act:activity" => {
+                self.drawer = Some(Drawer::Activity);
+                cx.notify();
+            }
+            "act:clear-filter" => self.clear_query(cx),
+            _ => {}
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Drawers
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn open_image_drawer(&mut self, image: Image, cx: &mut Context<Self>) {
+        self.modal = Modal::None;
+        self.modal_subs.clear();
+        self.engine_menu_open = false;
+        self.pending_focus = None;
+        let id = image.id.clone();
+        self.drawer = Some(Drawer::Image {
+            image,
+            detail: None,
+            loading: true,
+            error: None,
+        });
+        cx.notify();
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let id_bg = id.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { engine::inspect_image(&profile, &id_bg) })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                if let Some(Drawer::Image {
+                    image,
+                    detail,
+                    loading,
+                    error,
+                }) = &mut this.drawer
+                {
+                    if image.id == id {
+                        *loading = false;
+                        match res {
+                            Ok(d) => {
+                                *detail = Some(d);
+                                *error = None;
+                            }
+                            Err(e) => *error = Some(e),
+                        }
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn open_volume_drawer(&mut self, volume: Volume, cx: &mut Context<Self>) {
+        self.modal = Modal::None;
+        self.modal_subs.clear();
+        self.engine_menu_open = false;
+        self.pending_focus = None;
+        self.drawer = Some(Drawer::Volume(volume));
+        cx.notify();
+    }
+
+    pub(crate) fn open_network_drawer(&mut self, network: Network, cx: &mut Context<Self>) {
+        self.modal = Modal::None;
+        self.modal_subs.clear();
+        self.engine_menu_open = false;
+        self.pending_focus = None;
+        self.drawer = Some(Drawer::Network(network));
+        cx.notify();
+    }
+
+    pub(crate) fn open_pod_drawer(&mut self, pod: Pod, cx: &mut Context<Self>) {
+        self.modal = Modal::None;
+        self.modal_subs.clear();
+        self.engine_menu_open = false;
+        self.pending_focus = None;
+        self.drawer = Some(Drawer::Pod(pod));
+        cx.notify();
+    }
+
+    pub(crate) fn open_activity_drawer(&mut self, cx: &mut Context<Self>) {
+        self.modal = Modal::None;
+        self.modal_subs.clear();
+        self.engine_menu_open = false;
+        self.pending_focus = None;
+        self.drawer = Some(Drawer::Activity);
+        cx.notify();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Container focus / details / logs / terminal
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn open_container(&mut self, id: String, tab: ContainerTab, cx: &mut Context<Self>) {
+        self.stop_focus_log();
+        let terminal_input = cx
+            .new(|cx| TextInput::new(cx, "输入命令后回车执行，例如 uname -a", "").monospace(true));
+        let sub = cx.subscribe(
+            &terminal_input,
+            |this: &mut Whaler, _input, ev: &InputEvent, cx| {
+                if let InputEvent::Submit(cmd) = ev {
+                    this.exec_terminal(cmd.clone(), cx);
+                }
+            },
+        );
+        self.terminal_sub = Some(sub);
+        self.focus = Some(ContainerFocus {
+            id,
+            tab: ContainerTab::Overview,
+            detail: None,
+            detail_loading: true,
+            detail_error: None,
+            logs: String::new(),
+            log_loading: false,
+            log_error: None,
+            log_loaded: false,
+            follow: false,
+            log_stream: None,
+            log_seen: 0,
+            log_scroll: ScrollHandle::new(),
+            terminal_input,
+            terminal_lines: vec![],
+            terminal_running: false,
+            terminal_scroll: ScrollHandle::new(),
+            config_scroll: ScrollHandle::new(),
+        });
+        self.page = Page::Containers;
+        self.query.clear();
+        self.search_input
+            .update(cx, |input, cx| input.set_value_silent("", cx));
+        self.reload_focus_detail(cx);
+        if tab != ContainerTab::Overview {
+            self.switch_focus_tab(tab, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn reload_focus_detail(&mut self, cx: &mut Context<Self>) {
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let Some(focus) = self.focus.as_mut() else {
+            return;
+        };
+        let id = focus.id.clone();
+        if focus.detail.is_none() {
+            focus.detail_loading = true;
+            focus.detail_error = None;
+        }
+        let ports = self
+            .snapshot
+            .container(&id)
+            .map(|c| c.ports.clone())
+            .unwrap_or_default();
+        cx.notify();
+        let id_bg = id.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(
+                    async move { engine::inspect_container(&profile, &id_bg, &ports) },
+                )
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                if let Some(focus) = &mut this.focus {
+                    if focus.id == id {
+                        match res {
+                            Ok(d) => {
+                                focus.detail = Some(d);
+                                focus.detail_error = None;
+                            }
+                            Err(e) => {
+                                focus.detail_error = Some(e);
+                            }
+                        }
+                        focus.detail_loading = false;
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn switch_focus_tab(&mut self, tab: ContainerTab, cx: &mut Context<Self>) {
+        if let Some(focus) = &mut self.focus {
+            if focus.tab == ContainerTab::Logs && tab != ContainerTab::Logs {
+                if let Some(stream) = focus.log_stream.take() {
+                    stream.stop();
+                }
+                focus.follow = false;
+                focus.log_seen = 0;
+            }
+            focus.tab = tab;
+        } else {
+            return;
+        }
+        match tab {
+            ContainerTab::Logs => {
+                // Always refresh the static snapshot when entering the Logs tab.
+                self.load_focus_logs(cx);
+            }
+            ContainerTab::Terminal => {
+                if let Some(focus) = &self.focus {
+                    let input = focus.terminal_input.clone();
+                    self.focus_input(&input, cx);
+                }
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn load_focus_logs(&mut self, cx: &mut Context<Self>) {
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let Some(focus) = self.focus.as_mut() else {
+            return;
+        };
+        if let Some(stream) = focus.log_stream.take() {
+            stream.stop();
+        }
+        let id = focus.id.clone();
+        focus.follow = false;
+        focus.log_seen = 0;
+        focus.log_loading = true;
+        focus.log_error = None;
+        cx.notify();
+        let id_bg = id.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { engine::container_logs(&profile, &id_bg, 500) })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                if let Some(focus) = &mut this.focus {
+                    if focus.id == id {
+                        focus.log_loading = false;
+                        focus.log_loaded = true;
+                        focus.follow = false;
+                        match res {
+                            Ok(text) => {
+                                focus.logs = if text.is_empty() {
+                                    String::new()
+                                } else {
+                                    format!("{text}\n")
+                                };
+                                focus.log_error = None;
+                                focus.log_scroll.scroll_to_bottom();
+                            }
+                            Err(e) => {
+                                focus.log_error = Some(e);
+                            }
+                        }
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn toggle_log_follow(&mut self, cx: &mut Context<Self>) {
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let is_following = self.focus.as_ref().map(|f| f.follow).unwrap_or(false);
+        if is_following {
+            self.load_focus_logs(cx);
+            return;
+        }
+        let Some(focus) = self.focus.as_mut() else {
+            return;
+        };
+        if let Some(stream) = focus.log_stream.take() {
+            stream.stop();
+        }
+        let id = focus.id.clone();
+        let args = vec![
+            "logs".to_string(),
+            "--tail".to_string(),
+            "500".to_string(),
+            "--follow".to_string(),
+            id.clone(),
+        ];
+        match LineStream::spawn(&profile, args) {
+            Ok(stream) => {
+                focus.log_stream = Some(stream);
+                focus.logs.clear();
+                focus.log_seen = 0;
+                focus.follow = true;
+                focus.log_loaded = true;
+                focus.log_loading = false;
+                focus.log_error = None;
+                cx.notify();
+            }
+            Err(e) => {
+                focus.follow = false;
+                focus.log_error = Some(e.clone());
+                self.toast(ToastKind::Error, "无法跟随日志", e, cx);
+            }
+        }
+    }
+
+    pub(crate) fn exec_terminal(&mut self, command: String, cx: &mut Context<Self>) {
+        let cmd = command.trim().to_string();
+        if cmd.is_empty() {
+            return;
+        }
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let Some(focus) = self.focus.as_mut() else {
+            return;
+        };
+        if focus.terminal_running {
+            return;
+        }
+        let id = focus.id.clone();
+        focus
+            .terminal_lines
+            .push(TerminalEntry::Command(cmd.clone()));
+        focus.terminal_running = true;
+        let input = focus.terminal_input.clone();
+        input.update(cx, |i, cx| i.set_value_silent("", cx));
+        focus.terminal_scroll.scroll_to_bottom();
+        if focus.terminal_lines.len() > 240 {
+            let drop = focus.terminal_lines.len() - 200;
+            focus.terminal_lines.drain(0..drop);
+        }
+        cx.notify();
+        let id_bg = id.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { engine::exec_in_container(&profile, &id_bg, &cmd) })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                if let Some(focus) = &mut this.focus {
+                    if focus.id == id {
+                        focus.terminal_running = false;
+                        match res {
+                            Ok(out) => {
+                                if out.trim().is_empty() {
+                                    focus.terminal_lines.push(TerminalEntry::Output(
+                                        "（命令执行成功，无输出）".into(),
+                                    ));
+                                } else {
+                                    focus.terminal_lines.push(TerminalEntry::Output(out));
+                                }
+                            }
+                            Err(e) => focus.terminal_lines.push(TerminalEntry::Error(e)),
+                        }
+                        focus.terminal_scroll.scroll_to_bottom();
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Container actions
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn do_container_action(
+        &mut self,
+        id: String,
+        name: String,
+        verb: &'static str,
+        cx: &mut Context<Self>,
+    ) {
+        let title = format!("{}容器 {}", engine::verb_label(verb), name);
+        self.run_task(title, cx, move |p| engine::container_action(p, &id, verb));
+    }
+
+    pub(crate) fn do_bulk_action(
+        &mut self,
+        ids: Vec<String>,
+        verb: &'static str,
+        force: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if ids.is_empty() {
+            return;
+        }
+        let title = format!("批量{} {} 个容器", engine::verb_label(verb), ids.len());
+        self.run_task(title, cx, move |p| {
+            engine::bulk_container_action(p, &ids, verb, force)
+        });
+    }
+
+    pub(crate) fn ask_remove_container(
+        &mut self,
+        id: String,
+        name: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.open_confirm(
+            ConfirmModal {
+                title: "删除容器".into(),
+                message: format!(
+                    "确定要强制删除容器「{name}」吗？容器内未持久化的数据将丢失，此操作不可恢复。"
+                ),
+                confirm_label: "删除容器".into(),
+                danger: true,
+                action: ConfirmAction::RemoveContainer { id, name },
+            },
+            cx,
+        );
+    }
+
+    pub(crate) fn ask_remove_selected(&mut self, cx: &mut Context<Self>) {
+        let mut items: Vec<(String, String)> = self
+            .snapshot
+            .containers
+            .iter()
+            .filter(|c| self.selected_containers.contains(&c.id))
+            .map(|c| (c.id.clone(), c.name.clone()))
+            .collect();
+        if items.is_empty() {
+            self.toast(ToastKind::Info, "未选择容器", "请先勾选要删除的容器", cx);
+            return;
+        }
+        items.sort_by(|a, b| a.1.cmp(&b.1));
+        let names: Vec<String> = items.iter().take(4).map(|(_, n)| n.clone()).collect();
+        let more = if items.len() > 4 {
+            format!(" 等 {} 个", items.len())
+        } else {
+            String::new()
+        };
+        self.open_confirm(
+            ConfirmModal {
+                title: format!("删除 {} 个容器", items.len()),
+                message: format!(
+                    "将强制删除：{}{}。未持久化的数据会丢失，此操作不可恢复。",
+                    names.join("、"),
+                    more
+                ),
+                confirm_label: "全部删除".into(),
+                danger: true,
+                action: ConfirmAction::RemoveContainers(items),
+            },
+            cx,
+        );
+    }
+
+    pub(crate) fn toggle_container_selected(&mut self, id: &str, cx: &mut Context<Self>) {
+        if !self.selected_containers.remove(id) {
+            self.selected_containers.insert(id.to_string());
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn visible_container_ids(&self) -> Vec<String> {
+        let q = self.query.trim().to_lowercase();
+        self.snapshot
+            .containers
+            .iter()
+            .filter(|c| self.container_filter.matches(c))
+            .filter(|c| container_matches(c, &q))
+            .map(|c| c.id.clone())
+            .collect()
+    }
+
+    pub(crate) fn toggle_select_all_visible(&mut self, cx: &mut Context<Self>) {
+        let ids = self.visible_container_ids();
+        let all_selected =
+            !ids.is_empty() && ids.iter().all(|id| self.selected_containers.contains(id));
+        if all_selected {
+            for id in ids {
+                self.selected_containers.remove(&id);
+            }
+        } else {
+            for id in ids {
+                self.selected_containers.insert(id);
+            }
+        }
+        cx.notify();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Running containers / pull
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn start_run(&mut self, spec: RunSpec, cx: &mut Context<Self>) {
+        let Some(profile) = self.profile() else {
+            self.toast(ToastKind::Error, "未选择引擎", "请先选择一个引擎连接", cx);
+            return;
+        };
+        let label = if spec.name.trim().is_empty() {
+            spec.image.clone()
+        } else {
+            spec.name.clone()
+        };
+        let title = format!("启动容器 {label}");
+        self.pending_tasks += 1;
+        self.next_auto_refresh = Instant::now() + Duration::from_secs(8);
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { engine::run_container(&profile, &spec) })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                this.finish_run(title, res, cx);
+            });
+        })
+        .detach();
+    }
+
+    fn finish_run(
+        &mut self,
+        title: String,
+        result: Result<String, String>,
+        cx: &mut Context<Self>,
+    ) {
+        self.pending_tasks = self.pending_tasks.saturating_sub(1);
+        match result {
+            Ok(id) => {
+                let id = id.trim().to_string();
+                self.push_activity(title.clone(), true, format!("容器已启动 · ID {id}"));
+                self.toast(ToastKind::Success, title, "容器已启动", cx);
+                self.page = Page::Containers;
+                self.selected_containers.clear();
+                self.container_filter = ContainerFilter::All;
+                self.query.clear();
+                self.search_input
+                    .update(cx, |i, cx| i.set_value_silent("", cx));
+                if !id.is_empty() {
+                    self.open_container(id, ContainerTab::Overview, cx);
+                }
+                self.refresh_all(cx);
+            }
+            Err(e) => {
+                self.push_activity(title.clone(), false, e.clone());
+                self.toast(ToastKind::Error, title, ellipsize(&e, 220), cx);
+            }
+        }
+    }
+
+    pub(crate) fn pull_single_update(&mut self, image: &Image, cx: &mut Context<Self>) {
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let reference = image.reference();
+        let key = image.update_key();
+        let title = format!("拉取更新 {reference}");
+        self.pending_tasks += 1;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { engine::pull_image(&profile, &reference) })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                this.pending_tasks = this.pending_tasks.saturating_sub(1);
+                match res {
+                    Ok(msg) => {
+                        this.updates.remove(&key);
+                        this.push_activity(title.clone(), true, msg.clone());
+                        this.toast(
+                            ToastKind::Success,
+                            title,
+                            "镜像已更新，重新创建容器后生效",
+                            cx,
+                        );
+                    }
+                    Err(e) => {
+                        this.push_activity(title.clone(), false, e.clone());
+                        this.toast(ToastKind::Error, title, ellipsize(&e, 200), cx);
+                    }
+                }
+                this.refresh_all(cx);
+            });
+        })
+        .detach();
+    }
+
+    fn pull_all_updates(&mut self, refs: Vec<String>, cx: &mut Context<Self>) {
+        if refs.is_empty() {
+            return;
+        }
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let count = refs.len();
+        let title = format!("批量拉取 {count} 个镜像更新");
+        self.pending_tasks += 1;
+        self.updates.clear();
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move {
+                    let mut ok = 0;
+                    let mut fails: Vec<String> = vec![];
+                    for r in refs {
+                        match engine::pull_image(&profile, &r) {
+                            Ok(_) => ok += 1,
+                            Err(e) => fails.push(format!("{}: {}", r, engine::first_line(&e))),
+                        }
+                    }
+                    if fails.is_empty() {
+                        Ok(format!("成功拉取 {ok} 个镜像，重新创建容器后生效"))
+                    } else if ok == 0 {
+                        Err(format!("全部失败：{}", fails.join("；")))
+                    } else {
+                        Err(format!(
+                            "成功 {ok} 个，失败 {} 个：{}",
+                            fails.len(),
+                            fails.join("；")
+                        ))
+                    }
+                })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                this.finish_task(title, res, cx);
+            });
+        })
+        .detach();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Confirmation execution
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn ask_prune(&mut self, kinds: Vec<PruneKind>, cx: &mut Context<Self>) {
+        if kinds.is_empty() {
+            self.toast(
+                ToastKind::Info,
+                "未选择清理项",
+                "请至少勾选一项要清理的资源",
+                cx,
+            );
+            return;
+        }
+        let labels: Vec<&str> = kinds.iter().map(|k| k.label()).collect();
+        self.open_confirm(
+            ConfirmModal {
+                title: "执行资源清理".into(),
+                message: format!(
+                    "将永久清理：{}。未使用的数据一旦删除无法恢复，请确认没有仍需保留的内容。",
+                    labels.join("、")
+                ),
+                confirm_label: "开始清理".into(),
+                danger: true,
+                action: ConfirmAction::Prune(kinds),
+            },
+            cx,
+        );
+    }
+
+    pub(crate) fn ask_stop_all(&mut self, cx: &mut Context<Self>) {
+        let running: Vec<String> = self
+            .snapshot
+            .containers
+            .iter()
+            .filter(|c| matches!(c.state.as_str(), "running" | "restarting" | "paused"))
+            .map(|c| c.id.clone())
+            .collect();
+        if running.is_empty() {
+            self.toast(
+                ToastKind::Info,
+                "没有运行中的容器",
+                "当前所有容器都已停止",
+                cx,
+            );
+            return;
+        }
+        self.open_confirm(
+            ConfirmModal {
+                title: "停止全部容器".into(),
+                message: format!(
+                    "将停止当前引擎上 {} 个正在运行的容器，正在处理的请求会被中断。",
+                    running.len()
+                ),
+                confirm_label: "全部停止".into(),
+                danger: true,
+                action: ConfirmAction::StopAll,
+            },
+            cx,
+        );
+    }
+
+    fn execute_confirm(&mut self, action: ConfirmAction, cx: &mut Context<Self>) {
+        match action {
+            ConfirmAction::RemoveContainer { id, name } => {
+                if let Some(focus) = &self.focus {
+                    if focus.id == id || id.starts_with(&focus.id) || focus.id.starts_with(&id) {
+                        self.close_focus(cx);
+                    }
+                }
+                self.selected_containers.remove(&id);
+                let title = format!("删除容器 {name}");
+                let rm_id = id;
+                self.run_task(title, cx, move |p| {
+                    engine::remove_container(p, &rm_id, true)
+                });
+            }
+            ConfirmAction::RemoveContainers(items) => {
+                let ids: Vec<String> = items.iter().map(|(id, _)| id.clone()).collect();
+                let focus_removed = self
+                    .focus
+                    .as_ref()
+                    .map(|f| {
+                        ids.iter()
+                            .any(|id| *id == f.id || id.starts_with(&f.id) || f.id.starts_with(id))
+                    })
+                    .unwrap_or(false);
+                if focus_removed {
+                    self.close_focus(cx);
+                }
+                self.selected_containers.clear();
+                let count = ids.len();
+                let title = format!("删除 {count} 个容器");
+                self.run_task(title, cx, move |p| {
+                    engine::bulk_container_action(p, &ids, "remove", true)
+                });
+            }
+            ConfirmAction::RemoveImage { target, label } => {
+                let title = format!("删除镜像 {label}");
+                self.run_task(title, cx, move |p| engine::remove_image(p, &target, false));
+            }
+            ConfirmAction::RemoveVolume { name } => {
+                let title = format!("删除数据卷 {name}");
+                self.run_task(title, cx, move |p| engine::remove_volume(p, &name, false));
+            }
+            ConfirmAction::RemoveNetwork { name } => {
+                let title = format!("删除网络 {name}");
+                self.run_task(title, cx, move |p| engine::remove_network(p, &name));
+            }
+            ConfirmAction::RemovePod { name } => {
+                let title = format!("删除 Pod {name}");
+                self.run_task(title, cx, move |p| engine::remove_pod(p, &name, true));
+            }
+            ConfirmAction::Prune(kinds) => {
+                let title = "清理引擎资源".to_string();
+                self.run_task(title, cx, move |p| engine::prune_many(p, &kinds));
+            }
+            ConfirmAction::StopAll => {
+                let ids: Vec<String> = self
+                    .snapshot
+                    .containers
+                    .iter()
+                    .filter(|c| matches!(c.state.as_str(), "running" | "restarting" | "paused"))
+                    .map(|c| c.id.clone())
+                    .collect();
+                self.do_bulk_action(ids, "stop", false, cx);
+            }
+            ConfirmAction::PullAllUpdates(refs) => {
+                self.pull_all_updates(refs, cx);
+            }
+        }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Security audit
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn run_audit(&mut self, cx: &mut Context<Self>) {
+        if self.audit_loading {
+            return;
+        }
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let epoch = self.epoch;
+        let items: Vec<(String, Vec<Port>)> = self
+            .snapshot
+            .containers
+            .iter()
+            .map(|c| (c.id.clone(), c.ports.clone()))
+            .collect();
+        self.audit_loading = true;
+        self.audit_errors = 0;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let (report, errors) = cx
+                .background_spawn(async move {
+                    let mut details = vec![];
+                    let mut errors = 0usize;
+                    for (id, ports) in items {
+                        match engine::inspect_container(&profile, &id, &ports) {
+                            Ok(d) => details.push(d),
+                            Err(_) => errors += 1,
+                        }
+                    }
+                    (audit_containers(&details), errors)
+                })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                this.audit_loading = false;
+                if this.epoch == epoch {
+                    let count = report.containers.len();
+                    let high = report.high;
+                    this.audit = Some(report);
+                    this.audit_errors = errors;
+                    this.audit_filter = AuditFilter::All;
+                    cx.notify();
+                    if errors > 0 {
+                        this.toast(
+                            ToastKind::Info,
+                            "安全巡检完成（部分容器未检查）",
+                            format!("已检查 {count} 个容器，{errors} 个容器 inspect 失败"),
+                            cx,
+                        );
+                    } else if count > 0 && high > 0 {
+                        this.toast(
+                            ToastKind::Info,
+                            "安全巡检完成",
+                            format!("发现 {high} 项高危问题，建议尽快处理"),
+                            cx,
+                        );
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Image update radar
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn scan_updates(&mut self, cx: &mut Context<Self>) {
+        if self.updates_scanning {
+            return;
+        }
+        let images = self.snapshot.images.clone();
+        if images.is_empty() {
+            self.toast(
+                ToastKind::Info,
+                "没有可检查的镜像",
+                "先拉取或构建一个镜像",
+                cx,
+            );
+            return;
+        }
+        let epoch = self.epoch;
+        self.updates_scanning = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let results = cx.background_spawn(async move { registry::check_updates(&images) }).await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                this.updates_scanning = false;
+                if this.epoch != epoch {
+                    return;
+                }
+                let mut map = HashMap::new();
+                for r in results {
+                    map.insert(format!("{}|{}", r.image_id, r.image), r);
+                }
+                let available = map.values().filter(|r| r.status == UpdateStatus::UpdateAvailable).count();
+                let up_to_date = map.values().filter(|r| r.status == UpdateStatus::UpToDate).count();
+                let failed = map.values().filter(|r| r.status == UpdateStatus::Error).count();
+                let local = map.values().filter(|r| r.status == UpdateStatus::LocalOnly).count();
+                this.updates = map;
+                this.updates_last_scan = Some(chrono::Utc::now().timestamp());
+                cx.notify();
+                let msg = format!(
+                    "{available} 个可更新 · {up_to_date} 个最新 · {local} 个仅本地 · {failed} 个失败"
+                );
+                let kind = if available > 0 { ToastKind::Info } else { ToastKind::Success };
+                this.toast(kind, "镜像更新检查完成", msg, cx);
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn recheck_single_update(&mut self, image: &Image, cx: &mut Context<Self>) {
+        let epoch = self.epoch;
+        let img = image.clone();
+        self.pending_tasks += 1;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move { registry::check_image_update(&img) })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                this.pending_tasks = this.pending_tasks.saturating_sub(1);
+                if this.epoch == epoch {
+                    let key = format!("{}|{}", res.image_id, res.image);
+                    this.updates.insert(key, res);
+                    if this.updates_last_scan.is_none() {
+                        this.updates_last_scan = Some(chrono::Utc::now().timestamp());
+                    }
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn ask_pull_all_updates(&mut self, cx: &mut Context<Self>) {
+        let refs: Vec<String> = self
+            .snapshot
+            .images
+            .iter()
+            .filter(|img| {
+                self.updates
+                    .get(&img.update_key())
+                    .map(|r| r.status == UpdateStatus::UpdateAvailable)
+                    .unwrap_or(false)
+            })
+            .map(|img| img.reference())
+            .collect();
+        if refs.is_empty() {
+            self.toast(
+                ToastKind::Info,
+                "没有可更新的镜像",
+                "先运行一次更新检查",
+                cx,
+            );
+            return;
+        }
+        self.open_confirm(
+            ConfirmModal {
+                title: format!("拉取 {} 个镜像更新", refs.len()),
+                message: format!(
+                    "将依次重新拉取：{}。已有容器不会自动重建，更新后请重新创建容器以应用新版本。",
+                    refs.join("、")
+                ),
+                confirm_label: "全部拉取".into(),
+                danger: false,
+                action: ConfirmAction::PullAllUpdates(refs),
+            },
+            cx,
+        );
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // Events
+    // ─────────────────────────────────────────────────────────────────────────
+
+    pub(crate) fn stop_events(&mut self) {
+        if let Some(stream) = self.event_stream.take() {
+            stream.stop();
+        }
+        self.events_following = false;
+        self.event_seen = 0;
+    }
+
+    fn attach_event_stream(&mut self, profile: &Profile) -> Result<(), String> {
+        let since = chrono::Utc::now().timestamp();
+        let args = engine::events_args(profile, since);
+        let stream = LineStream::spawn(profile, args)?;
+        self.event_stream = Some(stream);
+        self.event_seen = 0;
+        self.events_following = true;
+        Ok(())
+    }
+
+    pub(crate) fn start_events(&mut self, prefill: bool, cx: &mut Context<Self>) {
+        self.stop_events();
+        self.events.clear();
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        if !self.snapshot.info.connected && self.initial_loaded {
+            // Engine is offline; avoid spawning a noisy failing stream.
+            return;
+        }
+        if let Err(e) = self.attach_event_stream(&profile) {
+            self.events_following = false;
+            self.toast(ToastKind::Error, "事件流启动失败", ellipsize(&e, 160), cx);
+        }
+        if prefill {
+            let epoch = self.epoch;
+            cx.spawn(async move |this, cx| {
+                let res = cx
+                    .background_spawn(async move { engine::recent_events(&profile, 120) })
+                    .await;
+                let _ = this.update(cx, |this: &mut Whaler, cx| {
+                    if this.epoch != epoch {
+                        return;
+                    }
+                    if let Ok(evs) = res {
+                        if !evs.is_empty() {
+                            this.events.extend(evs);
+                            this.events.sort_by(|a, b| {
+                                b.time.cmp(&a.time).then_with(|| b.nanos.cmp(&a.nanos))
+                            });
+                            this.events.dedup_by(|a, b| {
+                                a.time == b.time
+                                    && a.nanos == b.nanos
+                                    && a.actor_id == b.actor_id
+                                    && a.action == b.action
+                            });
+                            this.events.truncate(500);
+                            cx.notify();
+                        }
+                    }
+                });
+            })
+            .detach();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_events_follow(&mut self, cx: &mut Context<Self>) {
+        if self.events_following {
+            self.stop_events();
+            cx.notify();
+        } else {
+            self.start_events(true, cx);
+        }
+    }
+
+    pub(crate) fn events_counts(&self, filter: EventsFilter) -> usize {
+        self.events.iter().filter(|e| filter.matches(e)).count()
+    }
+}
+
+pub fn container_matches(c: &Container, q: &str) -> bool {
+    if q.is_empty() {
+        return true;
+    }
+    let hay = format!(
+        "{} {} {} {} {} {} {} {} {}",
+        c.name,
+        c.id,
+        c.image,
+        c.ports_text(),
+        c.state,
+        c.state_label(),
+        c.project().unwrap_or(""),
+        c.service().unwrap_or(""),
+        c.labels
+            .get("com.docker.compose.service")
+            .cloned()
+            .unwrap_or_default(),
+    )
+    .to_lowercase();
+    q.split_whitespace().all(|t| hay.contains(t))
+}
+
+pub fn container_by_id<'a>(snapshot: &'a Snapshot, id: &str) -> Option<&'a Container> {
+    snapshot
+        .containers
+        .iter()
+        .find(|c| c.id == id || c.id.starts_with(id) || c.name == id)
+}
