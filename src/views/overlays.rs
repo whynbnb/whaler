@@ -3634,14 +3634,42 @@ impl Whaler {
                             div()
                                 .text_size(px(11.))
                                 .text_color(theme::faint())
-                                .child(tf!("共 {} 条记录 · 仅保留本次会话", self.activity.len())),
+                                .child(tf!(
+                                    "共 {} 条记录 · 自动保存在本地，最多保留 150 条",
+                                    self.activity.len()
+                                )),
                         )
                         .child(
-                            btn_ghost_sm("drawer-activity-clear", Some("trash-2"), t("清空记录"))
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.activity.clear();
-                                    cx.notify();
-                                })),
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(7.))
+                                .child(
+                                    btn_ghost_sm(
+                                        "drawer-activity-copy",
+                                        Some("copy"),
+                                        t("复制 JSON"),
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _, _, cx| {
+                                            let json = serde_json::to_string_pretty(&this.activity)
+                                                .unwrap_or_else(|_| "[]".into());
+                                            this.copy_text(json, t("活动日志"), cx);
+                                        },
+                                    )),
+                                )
+                                .child(
+                                    btn_ghost_sm(
+                                        "drawer-activity-clear",
+                                        Some("trash-2"),
+                                        t("清空记录"),
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _, _, cx| {
+                                            this.clear_activity(cx);
+                                        },
+                                    )),
+                                ),
                         )
                         .into_any_element(),
                 );

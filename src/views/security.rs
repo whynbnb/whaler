@@ -267,11 +267,41 @@ impl Whaler {
                 .into_any_element()
         };
 
+        let report_json = audit.to_json();
+        let report_markdown = audit.to_markdown();
         let summary = card_pad()
             .flex()
             .flex_col()
             .gap(px(15.))
             .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(7.))
+                    .w_full()
+                    .child(
+                        btn_secondary_sm(
+                            "audit-copy-markdown",
+                            Some("copy"),
+                            t("复制 Markdown 报告"),
+                        )
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.copy_text(
+                                report_markdown.clone(),
+                                t("安全巡检报告"),
+                                cx,
+                            );
+                        })),
+                    )
+                    .child(
+                        btn_secondary_sm("audit-copy-json", Some("copy"), t("复制 JSON"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.copy_text(report_json.clone(), t("安全巡检报告"), cx);
+                            })),
+                    ),
+            )
             .child(
                 div()
                     .flex()

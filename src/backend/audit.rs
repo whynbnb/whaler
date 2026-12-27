@@ -61,6 +61,127 @@ pub struct AuditReport {
 }
 
 impl AuditReport {
+    /// Serialize the report as pretty JSON for archiving or sharing.
+    pub fn to_json(&self) -> String {
+        let containers: Vec<serde_json::Value> = self
+            .containers
+            .iter()
+            .map(|c| {
+                serde_json::json!({
+                    "container_id": c.container_id,
+                    "container_name": c.container_name,
+                    "image": c.image,
+                    "score": c.score,
+                    "findings": c.findings.iter().map(finding_json).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        serde_json::to_string_pretty(&serde_json::json!({
+            "score": self.score,
+            "grade": self.grade,
+            "grade_label": self.grade_label(),
+            "scanned_at": self.scanned_at,
+            "counts": {
+                "high": self.high,
+                "medium": self.medium,
+                "low": self.low,
+                "containers": self.containers.len(),
+            },
+            "findings": self.findings.iter().map(finding_json).collect::<Vec<_>>(),
+            "containers": containers,
+        }))
+        .unwrap_or_else(|_| "{}".into())
+    }
+
+    /// Build a human-readable Markdown audit report.
+    pub fn to_markdown(&self) -> String {
+        let mut out = String::new();
+        out.push_str(&tf!("# Whaler 安全巡检报告
+
+"));
+        out.push_str(&tf!(
+            "- 安全评分：**{}**（等级 {} · {}）
+",
+            self.score,
+            self.grade,
+            self.grade_label()
+        ));
+        out.push_str(&tf!(
+            "- 风险项：高危 {} · 中危 {} · 低危 {}
+",
+            self.high,
+            self.medium,
+            self.low
+        ));
+        out.push_str(&tf!(
+            "- 已检查容器：{}
+",
+            self.containers.len()
+        ));
+        out.push_str(&tf!(
+            "- 巡检时间：{}
+
+",
+            crate::backend::models::humanize_epoch(self.scanned_at)
+        ));
+        out.push_str(&tf!("## 容器评分
+
+"));
+        out.push_str(&tf!("| 容器 | 镜像 | 评分 | 问题数 |
+| --- | --- | --- | --- |
+"));
+        for c in &self.containers {
+            out.push_str(&format!(
+                "| {} | {} | {} | {} |
+",
+                md_escape(&c.container_name),
+                md_escape(&c.image),
+                c.score,
+                c.findings.len()
+            ));
+        }
+        out.push_str(&tf!("
+## 发现明细
+
+"));
+        if self.findings.is_empty() {
+            out.push_str(&tf!("未发现风险项。
+"));
+        }
+        for f in &self.findings {
+            out.push_str(&tf!(
+                "### [{}] {} — {}
+
+",
+                f.severity.label(),
+                f.container_name,
+                f.title
+            ));
+            out.push_str(&tf!(
+                "- 分类：{}
+",
+                f.category
+            ));
+            out.push_str(&tf!(
+                "- 详情：{}
+",
+                f.detail
+            ));
+            out.push_str(&tf!(
+                "- 建议：{}
+",
+                f.recommendation
+            ));
+            out.push_str(&tf!(
+                "- 扣分：{}
+
+",
+                f.penalty
+            ));
+        }
+        out
+    }
+
     pub fn grade_color(&self) -> u32 {
         match self.score {
             90..=100 => 0x3DDCB4,
@@ -80,6 +201,23 @@ impl AuditReport {
             _ => t("高风险"),
         }
     }
+}
+
+fn finding_json(f: &Finding) -> serde_json::Value {
+    serde_json::json!({
+        "container_id": f.container_id,
+        "container_name": f.container_name,
+        "severity": f.severity.label(),
+        "category": f.category,
+        "title": f.title,
+        "detail": f.detail,
+        "recommendation": f.recommendation,
+        "penalty": f.penalty,
+    })
+}
+
+fn md_escape(s: &str) -> String {
+    s.replace('|', "\\|").replace('\n', " ")
 }
 
 const SENSITIVE_PATHS: &[&str] = &[

@@ -2,10 +2,31 @@
 // Keep entries sorted by key; `translate` uses binary search.
 
 static EN: &[(&str, &str)] = &[
+    ("\n## 发现明细\n\n", "\n## Findings\n\n"),
     (" 等 {} 个", " and {} more"),
+    (
+        "# Whaler 安全巡检报告\n\n",
+        "# Whaler Security Audit Report\n\n",
+    ),
+    ("## 容器评分\n\n", "## Container scores\n\n"),
+    ("### [{}] {} — {}\n\n", "### [{}] {} — {}\n\n"),
     (
         "$ 输入命令并回车，在容器内以 /bin/sh -c 执行",
         "$ Type a command and press Enter to run it in the container via /bin/sh -c",
+    ),
+    ("- 分类：{}\n", "- Category: {}\n"),
+    (
+        "- 安全评分：**{}**（等级 {} · {}）\n",
+        "- Security score: **{}** (grade {} · {})\n",
+    ),
+    ("- 巡检时间：{}\n\n", "- Scanned at: {}\n\n"),
+    ("- 已检查容器：{}\n", "- Containers inspected: {}\n"),
+    ("- 建议：{}\n", "- Recommendation: {}\n"),
+    ("- 扣分：{}\n\n", "- Penalty: {}\n\n"),
+    ("- 详情：{}\n", "- Detail: {}\n"),
+    (
+        "- 风险项：高危 {} · 中危 {} · 低危 {}\n",
+        "- Findings: {} high · {} medium · {} low\n",
     ),
     ("--build-arg，KEY=VALUE", "--build-arg, KEY=VALUE"),
     (
@@ -209,6 +230,10 @@ static EN: &[(&str, &str)] = &[
     ("{}容器 {}", "{} container {}"),
     ("{}风险项", "{} risks"),
     ("{}：{}", "{}: {}"),
+    (
+        "| 容器 | 镜像 | 评分 | 问题数 |\n| --- | --- | --- | --- |\n",
+        "| Container | Image | Score | Findings |\n| --- | --- | --- | --- |\n",
+    ),
     ("••••••••（已隐藏）", "•••••••• (hidden)"),
     ("、", ", "),
     ("一切尽在掌握，{}", "Everything under control, {}"),
@@ -489,6 +514,10 @@ static EN: &[(&str, &str)] = &[
         "共 {} 条记录 · 仅保留本次会话",
         "Entries: {} · kept for this session only",
     ),
+    (
+        "共 {} 条记录 · 自动保存在本地，最多保留 150 条",
+        "{} entries · saved locally automatically, up to 150 kept",
+    ),
     ("共享命名空间", "Shared namespaces"),
     ("共享宿主机 IPC 命名空间", "Shares host IPC namespace"),
     ("共享宿主机 PID 命名空间", "Shares host PID namespace"),
@@ -723,6 +752,7 @@ static EN: &[(&str, &str)] = &[
     ("备份数据卷 {}", "Back up volume {}"),
     ("复制 ID", "Copy ID"),
     ("复制 JSON", "Copy JSON"),
+    ("复制 Markdown 报告", "Copy Markdown report"),
     ("复制 exec 命令", "Copy exec command"),
     ("复制命令", "Copy command"),
     ("复制引用", "Copy reference"),
@@ -752,6 +782,7 @@ static EN: &[(&str, &str)] = &[
         "安全巡检完成（部分容器未检查）",
         "Security audit completed (some containers not checked)",
     ),
+    ("安全巡检报告", "Security audit report"),
     ("安全评分 · 等级 {}", "Security score · Grade {}"),
     ("完成", "Done"),
     ("官方", "Official"),
@@ -1436,6 +1467,7 @@ static EN: &[(&str, &str)] = &[
     ("未使用镜像", "Unused images"),
     ("未使用镜像与悬空层", "Unused images and dangling layers"),
     ("未发现安全风险项", "No security risks found"),
+    ("未发现风险项。\n", "No findings.\n"),
     ("未启用", "Disabled"),
     (
         "未授权（私有仓库需要先登录）",

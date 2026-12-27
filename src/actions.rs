@@ -76,6 +76,23 @@ impl Whaler {
             let drop = self.activity.len() - 150;
             self.activity.drain(0..drop);
         }
+        self.save_activity();
+    }
+
+    pub(crate) fn save_activity(&self) {
+        let path = Whaler::activity_file();
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        if let Ok(text) = serde_json::to_string_pretty(&self.activity) {
+            let _ = std::fs::write(path, text);
+        }
+    }
+
+    pub(crate) fn clear_activity(&mut self, cx: &mut Context<Self>) {
+        self.activity.clear();
+        self.save_activity();
+        cx.notify();
     }
 
     pub(crate) fn finish_task(

@@ -302,7 +302,7 @@ pub struct Toast {
     pub born: Instant,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct ActivityEntry {
     pub time: i64,
     pub title: String,
@@ -797,8 +797,25 @@ impl Whaler {
             pending_focus: None,
             toasts: vec![],
             toast_seq: 0,
-            activity: vec![],
+            activity: Self::load_activity(),
         }
+    }
+
+    pub(crate) fn activity_file() -> std::path::PathBuf {
+        cfg::config_dir().join("activity.json")
+    }
+
+    fn load_activity() -> Vec<ActivityEntry> {
+        let path = Self::activity_file();
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return vec![];
+        };
+        let mut list: Vec<ActivityEntry> = serde_json::from_str(&text).unwrap_or_default();
+        if list.len() > 150 {
+            let drop = list.len() - 150;
+            list.drain(0..drop);
+        }
+        list
     }
 
     pub fn boot(&mut self, cx: &mut Context<Self>) {
