@@ -334,6 +334,9 @@ impl Whaler {
             if let Some(kind) = kind {
                 for line in &new_lines {
                     if let Some(ev) = engine::parse_event_line(kind, line) {
+                        if self.config.event_notifications {
+                            self.notify_container_event(&ev);
+                        }
                         self.events.insert(0, ev);
                         changed = true;
                     }
@@ -528,6 +531,70 @@ impl Whaler {
         let wait = if secs == 0 { 30 } else { secs.max(2) };
         self.next_auto_refresh = Instant::now() + Duration::from_secs(wait);
         cx.notify();
+    }
+
+    pub(crate) fn set_event_notifications(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.config.event_notifications = enabled;
+        let _ = cfg::save_config(&self.config);
+        self.toast(
+            ToastKind::Info,
+            if enabled {
+                t("已开启容器事件桌面通知")
+            } else {
+                t("已关闭容器事件桌面通知")
+            },
+            if enabled {
+                t("容器异常退出、OOM 或健康检查失败时会发送系统通知")
+            } else {
+                t("不再发送系统桌面通知")
+            },
+            cx,
+        );
+        cx.notify();
+    }
+
+    fn notify_container_event(&self, ev: &EventItem) {
+        let action = ev.action.to_ascii_lowercase();
+        let exit_code = ev
+            .attributes
+            .iter()
+            .find(|(k, _)| k == "exitCode" || k == "exit_code")
+            .map(|(_, v)| v.clone());
+        let (title, detail) = if action == "oom" {
+            (
+                t("容器内存溢出（OOM）").to_string(),
+                t("容器因内存不足被内核终止").to_string(),
+            )
+        } else if action == "die" && exit_code.as_deref() != Some("0") {
+            (
+                t("容器异常退出").to_string(),
+                exit_code
+                    .map(|code| tf!("退出码 {}", code))
+                    .unwrap_or_else(|| t("容器已停止运行").to_string()),
+            )
+        } else if action.contains("health_status") && action.contains("unhealthy") {
+            (
+                t("容器健康检查失败").to_string(),
+                t("健康检查状态变为 unhealthy").to_string(),
+            )
+        } else {
+            return;
+        };
+        let name = if ev.name.is_empty() {
+            crate::backend::models::short_id(&ev.actor_id)
+        } else {
+            ev.name.clone()
+        };
+        let body = format!("{} · {}", name, detail);
+        #[cfg(target_os = "linux")]
+        {
+            let _ = std::process::Command::new("notify-send")
+                .args(["-a", "Whaler", "-i", crate::APP_ID, &title, &body])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn();
+        }
+        let _ = (title, body);
     }
 
     pub(crate) fn remove_preset(&mut self, id: &str, cx: &mut Context<Self>) {

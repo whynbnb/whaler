@@ -253,6 +253,10 @@ static EN: &[(&str, &str)] = &[
     ("下载文件", "Download file"),
     ("不使用构建缓存", "Do not use build cache"),
     ("不健康", "Unhealthy"),
+    (
+        "不再发送系统桌面通知",
+        "System desktop notifications are no longer sent",
+    ),
     ("不支持的容器操作：{}", "Unsupported container action: {}"),
     ("不自动重启", "No auto-restart"),
     (
@@ -497,6 +501,10 @@ static EN: &[(&str, &str)] = &[
     ("健康", "Healthy"),
     ("健康检查: {}", "Health check: {}"),
     (
+        "健康检查状态变为 unhealthy",
+        "Health check status became unhealthy",
+    ),
+    (
         "先拉取一个镜像再运行更新检查",
         "Pull an image before running an update check",
     ),
@@ -622,6 +630,10 @@ static EN: &[(&str, &str)] = &[
     ("删除镜像", "Remove image"),
     ("删除镜像 {}", "Remove image {}"),
     ("刷新", "Refresh"),
+    (
+        "刷新、通知与快捷键",
+        "Refresh, notifications, and shortcuts",
+    ),
     ("刷新与快捷键", "Refresh & shortcuts"),
     ("刷新列表", "Refresh listing"),
     ("刷新当前引擎", "Refresh current engine"),
@@ -821,10 +833,16 @@ static EN: &[(&str, &str)] = &[
     ("容器 ID", "Container ID"),
     ("容器 Inspect JSON", "Container Inspect JSON"),
     (
+        "容器事件桌面通知",
+        "Desktop notifications for container events",
+    ),
+    (
         "容器以 --privileged 启动，几乎拥有宿主机的全部设备与内核能力。",
         "The container runs with --privileged and has nearly all host device and kernel capabilities.",
     ),
+    ("容器健康检查失败", "Container health check failed"),
     ("容器全生命周期", "Full container lifecycle"),
+    ("容器内存溢出（OOM）", "Container out of memory (OOM)"),
     ("容器内终端", "Container terminal"),
     ("容器内路径", "Container path"),
     (
@@ -853,7 +871,12 @@ static EN: &[(&str, &str)] = &[
         "容器启动并产生输出后，这里会显示最近的日志",
         "Recent logs will appear here once containers start producing output",
     ),
+    (
+        "容器因内存不足被内核终止",
+        "Container was killed by the kernel due to low memory",
+    ),
     ("容器已{}", "Container {}"),
+    ("容器已停止运行", "Container stopped running"),
     ("容器已创建", "Container created"),
     ("容器已创建 · ID {}", "Container created · ID {}"),
     (
@@ -864,6 +887,15 @@ static EN: &[(&str, &str)] = &[
     ("容器已启动", "Container started"),
     ("容器已启动 · ID {}", "Container started · ID {}"),
     ("容器已重命名为 {}", "Container renamed to {}"),
+    ("容器异常退出", "Container exited abnormally"),
+    (
+        "容器异常退出、OOM 或健康检查失败时会发送系统通知",
+        "System notifications will be sent when a container fails, hits OOM, or fails its health check",
+    ),
+    (
+        "容器异常退出、OOM 或健康检查失败时，通过系统通知（notify-send）提醒；默认关闭。",
+        "Notify via system notifications (notify-send) when a container exits abnormally, hits OOM, or fails its health check; off by default.",
+    ),
     ("容器文件", "Container files"),
     (
         "容器文件系统已导出到 {}",
@@ -1043,6 +1075,11 @@ static EN: &[(&str, &str)] = &[
     ("已停止", "Stopped"),
     ("已停止容器", "Stopped containers"),
     ("已停用", "Disabled"),
+    ("已关闭", "Disabled"),
+    (
+        "已关闭容器事件桌面通知",
+        "Desktop notifications for container events disabled",
+    ),
     ("已创建", "Created"),
     ("已创建 Pod {}", "Created Pod {}"),
     ("已创建数据卷 {}", "Created volume {}"),
@@ -1061,6 +1098,11 @@ static EN: &[(&str, &str)] = &[
     (
         "已将容器 {} 连接到网络 {}",
         "Connected container {} to network {}",
+    ),
+    ("已开启", "Enabled"),
+    (
+        "已开启容器事件桌面通知",
+        "Desktop notifications for container events enabled",
     ),
     ("已强制终止", "Killed"),
     ("已恢复", "Resumed"),
@@ -2079,6 +2121,10 @@ static EN: &[(&str, &str)] = &[
         "Adjust filters or change the search query and try again",
     ),
     (
+        "调整自动同步频率、事件通知并查看常用快捷键",
+        "Adjust auto-refresh frequency, event notifications, and view shortcuts",
+    ),
+    (
         "调整自动同步频率并查看常用快捷键",
         "Adjust auto-sync frequency and review common shortcuts",
     ),
@@ -2205,6 +2251,7 @@ static EN: &[(&str, &str)] = &[
     ("退出登录", "Log out"),
     ("退出登录模式", "Logout mode"),
     ("退出码", "Exit code"),
+    ("退出码 {}", "Exit code {}"),
     ("退出镜像仓库", "Log out of registry"),
     (
         "适合查看文件、环境变量、网络与进程信息。需要交互式 shell 时，复制上方 exec 命令在本机终端运行。",

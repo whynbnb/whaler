@@ -321,6 +321,8 @@ pub struct AppConfig {
     pub theme: crate::theme::ThemeMode,
     #[serde(default)]
     pub language: crate::i18n::LanguageMode,
+    #[serde(default)]
+    pub event_notifications: bool,
 }
 
 fn default_profiles() -> Vec<Profile> {
@@ -347,6 +349,7 @@ impl Default for AppConfig {
             presets: Preset::defaults(),
             theme: crate::theme::ThemeMode::default(),
             language: crate::i18n::LanguageMode::default(),
+            event_notifications: false,
         }
     }
 }

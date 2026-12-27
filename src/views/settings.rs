@@ -620,16 +620,72 @@ impl Whaler {
                     ))
                     .child(shortcut_l(&["Esc"], t("关闭浮层"))),
             );
+        let notify_on = self.config.event_notifications;
+        let pref_row3 = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.))
+            .flex_wrap()
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .min_w(px(280.))
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(theme::text())
+                            .child(t("容器事件桌面通知")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(theme::muted())
+                            .child(t(
+                                "容器异常退出、OOM 或健康检查失败时，通过系统通知（notify-send）提醒；默认关闭。",
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(9.))
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(if notify_on {
+                                theme::accent()
+                            } else {
+                                theme::faint()
+                            })
+                            .child(if notify_on { t("已开启") } else { t("已关闭") }),
+                    )
+                    .child(
+                        toggle("settings-event-notify", notify_on).on_click(cx.listener(
+                            |this, _, _, cx| {
+                                let next = !this.config.event_notifications;
+                                this.set_event_notifications(next, cx);
+                            },
+                        )),
+                    ),
+            );
         let prefs_card = card_pad()
             .flex()
             .flex_col()
             .gap(px(14.))
             .w_full()
             .child(section_header(
-                t("刷新与快捷键"),
-                t("调整自动同步频率并查看常用快捷键"),
+                t("刷新、通知与快捷键"),
+                t("调整自动同步频率、事件通知并查看常用快捷键"),
             ))
             .child(pref_row1)
+            .child(divider())
+            .child(pref_row3)
             .child(divider())
             .child(pref_row2);
 
