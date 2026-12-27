@@ -75,6 +75,10 @@ static EN: &[(&str, &str)] = &[
     ),
     ("Pod 详情", "Pod details"),
     (
+        "Podman 专属 · 留空则不加入 Pod",
+        "Podman only · leave empty to skip",
+    ),
+    (
         "Podman 专属的容器组（Pod）管理",
         "Podman-only container group (Pod) management",
     ),
@@ -238,6 +242,7 @@ static EN: &[(&str, &str)] = &[
         "仅允许字母、数字、_ . -",
         "Only letters, digits, _ . - are allowed",
     ),
+    ("仅创建不启动", "Create without starting"),
     ("仅暴露", "Exposed"),
     ("仅本地", "Local only"),
     ("仅本地（无法比较）", "Local only (cannot compare)"),
@@ -293,8 +298,18 @@ static EN: &[(&str, &str)] = &[
         "Containers created with docker compose / podman compose are grouped here by project automatically; you can also add compose project labels to any container",
     ),
     ("使用 latest 或未固定标签", "Uses latest or an unpinned tag"),
+    (
+        "使用引擎 export 命令把容器文件系统导出为 tar 归档；挂载卷中的数据不包含在内。相对路径会相对于 Whaler 的当前工作目录。",
+        "Uses the engine export command to write the container filesystem as a tar archive; mounted volume data is not included. Relative paths resolve against Whaler's working directory.",
+    ),
+    (
+        "例如 /home/user/backup.tar",
+        "for example /home/user/backup.tar",
+    ),
     ("例如 app-data", "e.g. app-data"),
     ("例如 media-pod", "e.g. media-pod"),
+    ("例如 myapp:backup", "for example myapp:backup"),
+    ("例如 myapp:snapshot", "for example myapp:snapshot"),
     ("例如 myapp:v1.2", "e.g. myapp:v1.2"),
     ("例如 nginx:alpine", "e.g. nginx:alpine"),
     (
@@ -395,6 +410,8 @@ static EN: &[(&str, &str)] = &[
     ),
     ("创建于 {}", "Created {}"),
     ("创建命名数据卷", "Create a named volume"),
+    ("创建容器", "Create container"),
+    ("创建容器 {}", "Create container {}"),
     ("创建数据卷", "Create volume"),
     ("创建数据卷 {}", "Create volume {}"),
     ("创建时间", "Created at"),
@@ -428,6 +445,7 @@ static EN: &[(&str, &str)] = &[
     ("刷新与快捷键", "Refresh & shortcuts"),
     ("刷新当前引擎", "Refresh current engine"),
     ("刷新详情失败：{}", "Failed to refresh details: {}"),
+    ("加入 Pod", "Join Pod"),
     ("加固", "Hardening"),
     ("加载中", "Loading"),
     ("包含容器 ({})", "Containers ({})"),
@@ -471,6 +489,10 @@ static EN: &[(&str, &str)] = &[
     ("可更新", "Update available"),
     ("可选", "Optional"),
     ("可选 · CIDR", "Optional · CIDR"),
+    (
+        "可选 · 写入镜像元数据",
+        "Optional · stored in image metadata",
+    ),
     ("可选，例如 web", "Optional, e.g. web"),
     (
         "同时管理 Docker 与 Podman 本地及远程连接，按引擎隔离状态并自动重连",
@@ -592,10 +614,20 @@ static EN: &[(&str, &str)] = &[
     ),
     ("容器名称", "Container name"),
     ("容器已{}", "Container {}"),
+    ("容器已创建", "Container created"),
+    ("容器已创建 · ID {}", "Container created · ID {}"),
+    (
+        "容器已创建，可在列表中手动启动",
+        "Container created. Start it manually from the list.",
+    ),
     ("容器已删除", "Container removed"),
     ("容器已启动", "Container started"),
     ("容器已启动 · ID {}", "Container started · ID {}"),
     ("容器已重命名为 {}", "Container renamed to {}"),
+    (
+        "容器文件系统已导出到 {}",
+        "Container filesystem exported to {}",
+    ),
     ("容器日志", "Container logs"),
     (
         "容器曾因内存不足被内核终止",
@@ -624,9 +656,14 @@ static EN: &[(&str, &str)] = &[
     ("容器配置安全评分", "Container configuration security score"),
     ("容器风险排行", "Container risk ranking"),
     ("容器：{}", "Containers: {}"),
+    ("宿主机上的 .tar 文件", ".tar file on the host"),
     (
         "宿主机敏感路径 {} 以{}模式挂载进容器。",
         "Host sensitive path {} is mounted into the container in {} mode.",
+    ),
+    (
+        "宿主机路径，例如 /home/user/backup.tar",
+        "Host path, for example /home/user/backup.tar",
     ),
     (
         "对无状态服务启用 --read-only，并为必要目录挂载 tmpfs 或数据卷。",
@@ -649,6 +686,11 @@ static EN: &[(&str, &str)] = &[
         "对比远程仓库摘要，发现可拉取的镜像更新",
         "Compare remote digests and find pullable image updates",
     ),
+    ("导出", "Export"),
+    ("导出容器", "Export container"),
+    ("导出容器 {}", "Export container {}"),
+    ("导出容器文件系统", "Export container filesystem"),
+    ("导出文件路径", "Export file path"),
     (
         "将依次重新拉取：{}。已有容器不会自动重建，更新后请重新创建容器以应用新版本。",
         "Will pull in order: {}. Existing containers are not recreated automatically; recreate them after pulling to use the new version.",
@@ -656,6 +698,14 @@ static EN: &[(&str, &str)] = &[
     (
         "将停止当前引擎上 {} 个正在运行的容器，正在处理的请求会被中断。",
         "This will stop {} running containers on the current engine; in-flight requests will be interrupted.",
+    ),
+    (
+        "将容器当前文件系统保存为一个本地镜像",
+        "Save the container's current filesystem as a local image",
+    ),
+    (
+        "将容器根文件系统保存为宿主机上的 tar 文件",
+        "Save the container root filesystem as a tar file on the host",
     ),
     (
         "将强制删除：{}{}。未持久化的数据会丢失，此操作不可恢复。",
@@ -704,6 +754,11 @@ static EN: &[(&str, &str)] = &[
     ("已强制终止", "Killed"),
     ("已恢复", "Resumed"),
     ("已扫描容器", "Scanned containers"),
+    (
+        "已提交容器为新镜像 {}",
+        "Committed container as new image {}",
+    ),
+    ("已提交镜像 {} · {}", "Committed image {} · {}"),
     ("已操作", "Updated"),
     ("已是最新", "Up to date"),
     ("已暂停", "Paused"),
@@ -863,6 +918,10 @@ static EN: &[(&str, &str)] = &[
     ("批量拉取 {} 个镜像更新", "Pull image updates: {}"),
     ("技术栈", "Tech stack"),
     (
+        "把容器当前的可写层保存为新镜像，常用于保存调试后的环境或制作快照；不会包含挂载卷中的数据。",
+        "Saves the container's writable layer as a new image, useful for snapshots or preserving a debugged environment; mounted volume data is not included.",
+    ),
+    (
         "把常用镜像、端口、环境变量与数据卷保存为模板，一键填入运行面板；模板随配置持久化保存",
         "Save common images, ports, environment variables, and volumes as templates and fill the run form with one click; templates persist with the config",
     ),
@@ -906,6 +965,16 @@ static EN: &[(&str, &str)] = &[
         "接入本地或远程 Docker / Podman 引擎",
         "Connect to a local or remote Docker / Podman engine",
     ),
+    ("提交为新镜像", "Commit as image"),
+    (
+        "提交前暂停容器（保证文件系统一致）",
+        "Pause container before commit (consistent filesystem)",
+    ),
+    ("提交容器 {} 为镜像", "Commit container {} as image"),
+    ("提交容器为镜像", "Commit container as image"),
+    ("提交说明", "Commit message"),
+    ("提交说明（可选）", "Commit message (optional)"),
+    ("提交镜像", "Commit image"),
     (
         "提示：bridge / host / none（以及 Podman 的 podman 网络）由引擎内置管理，通常不需要删除。",
         "Note: bridge / host / none (and Podman's podman network) are managed by the engine and usually should not be removed.",
@@ -949,6 +1018,7 @@ static EN: &[(&str, &str)] = &[
     ("新建网络", "New network"),
     ("新的容器名称", "New container name"),
     ("新的镜像标签", "New image tag"),
+    ("新镜像名称", "New image name"),
     ("无异常退出记录", "No abnormal exit recorded"),
     ("无法写入配置：{}", "Cannot write config: {}"),
     (
@@ -1247,6 +1317,10 @@ static EN: &[(&str, &str)] = &[
     ("界面框架", "UI framework"),
     ("界面语言", "Interface language"),
     (
+        "留空不加入 Pod（Podman 专属）",
+        "Leave empty to not join a Pod (Podman only)",
+    ),
+    (
         "留空使用镜像默认命令，例如 nginx -g 'daemon off;'",
         "Leave empty for the image default, e.g. nginx -g 'daemon off;'",
     ),
@@ -1255,6 +1329,7 @@ static EN: &[(&str, &str)] = &[
     ("留空使用默认网络", "Leave empty for the default network"),
     ("留空自动生成", "Leave empty to auto-generate"),
     ("监听中", "Listening"),
+    ("目标容器", "Target container"),
     ("目标网络", "Network"),
     ("目标镜像", "Image"),
     (
@@ -1423,7 +1498,17 @@ static EN: &[(&str, &str)] = &[
         "Switch to a Podman connection before creating a Pod",
     ),
     ("请填写 Pod 名称", "Enter a Pod name"),
+    (
+        "请填写导出的宿主机文件路径",
+        "Enter a host file path for the export",
+    ),
+    ("请填写导出路径", "Enter an export path"),
     ("请填写数据卷名称", "Enter a volume name"),
+    ("请填写新镜像名称", "Enter a new image name"),
+    (
+        "请填写新镜像名称，例如 myapp:snapshot",
+        "Enter a new image name, for example myapp:snapshot",
+    ),
     ("请填写网络名称", "Enter a network name"),
     ("请填写镜像名称", "Enter an image name"),
     (

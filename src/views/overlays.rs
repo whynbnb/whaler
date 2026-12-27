@@ -219,6 +219,8 @@ impl Whaler {
             Modal::AddProfile(m) => self.render_add_profile_modal(m, cx),
             Modal::Rename(m) => self.render_rename_modal(m, cx),
             Modal::TagImage(m) => self.render_tag_modal(m, cx),
+            Modal::CommitContainer(m) => self.render_commit_container_modal(m, cx),
+            Modal::ExportContainer(m) => self.render_export_container_modal(m, cx),
             Modal::Confirm(m) => self.render_confirm_modal(m, cx),
         }
     }
@@ -427,11 +429,13 @@ impl Whaler {
         let workdir = m.workdir.clone();
         let memory = m.memory.clone();
         let cpus = m.cpus.clone();
+        let pod = m.pod.clone();
         let template_name = m.template_name.clone();
         let restart = m.restart.clone();
         let privileged = m.privileged;
         let auto_remove = m.auto_remove;
         let publish_all = m.publish_all;
+        let create_only = m.create_only;
         let save_template = m.save_template;
 
         let row1 = div()
@@ -618,6 +622,20 @@ impl Whaler {
                         cx.notify();
                     }
                 })),
+            )
+            .child(
+                check_chip(
+                    "run-toggle-create-only",
+                    create_only,
+                    t("仅创建不启动"),
+                    Some("package"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Modal::Run(m) = &mut this.modal {
+                        m.create_only = !m.create_only;
+                        cx.notify();
+                    }
+                })),
             );
 
         let mut template_row = div().flex().items_center().gap(px(10.)).w_full().child(
@@ -693,6 +711,14 @@ impl Whaler {
             .child(row2)
             .child(row3)
             .child(row4)
+            .when(profile.kind.supports_pods(), |d| {
+                d.child(labeled_field(
+                    t("加入 Pod"),
+                    false,
+                    Some(t("Podman 专属 · 留空则不加入 Pod")),
+                    input_box(&pod, false, 38.),
+                ))
+            })
             .child(
                 div()
                     .flex()
@@ -743,8 +769,16 @@ impl Whaler {
                             .on_click(cx.listener(|this, _, _, cx| this.close_modal(cx))),
                     )
                     .child(
-                        btn_primary("run-submit", Some("play"), t("启动容器"))
-                            .on_click(cx.listener(|this, _, _, cx| this.submit_modal(cx))),
+                        btn_primary(
+                            "run-submit",
+                            Some(if create_only { "plus" } else { "play" }),
+                            if create_only {
+                                t("创建容器")
+                            } else {
+                                t("启动容器")
+                            },
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| this.submit_modal(cx))),
                     ),
             )
             .into_any_element();
@@ -1308,6 +1342,165 @@ impl Whaler {
             "tag",
             theme::cyan(),
             500.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_commit_container_modal(
+        &self,
+        m: CommitContainerModal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let reference = m.reference.clone();
+        let message = m.message.clone();
+        let pause = m.pause;
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .p(px(10.))
+                    .rounded(px(9.))
+                    .bg(theme::surface2())
+                    .text_size(px(11.5))
+                    .text_color(theme::muted())
+                    .child(icon("container").size(px(14.)).text_color(theme::faint()))
+                    .child(t("目标容器"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .font_family(theme::FONT_MONO)
+                            .text_color(theme::text())
+                            .child(m.name.clone()),
+                    ),
+            )
+            .child(labeled_field(
+                t("新镜像名称"),
+                true,
+                Some(t("仓库/名称:标签")),
+                input_box(&reference, true, 38.),
+            ))
+            .child(labeled_field(
+                t("提交说明"),
+                false,
+                Some(t("可选 · 写入镜像元数据")),
+                input_box(&message, false, 38.),
+            ))
+            .child(
+                check_chip(
+                    "commit-pause",
+                    pause,
+                    t("提交前暂停容器（保证文件系统一致）"),
+                    Some("pause"),
+                )
+                .on_click(cx.listener(|this, _, _, cx| {
+                    if let Modal::CommitContainer(m) = &mut this.modal {
+                        m.pause = !m.pause;
+                        cx.notify();
+                    }
+                })),
+            )
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::faint())
+                    .child(t(
+                        "把容器当前的可写层保存为新镜像，常用于保存调试后的环境或制作快照；不会包含挂载卷中的数据。",
+                    )),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "commit-cancel",
+            "commit-submit",
+            t("提交为新镜像"),
+            Some("package"),
+            false,
+            cx,
+        );
+        modal_shell(
+            t("提交容器为镜像"),
+            t("将容器当前文件系统保存为一个本地镜像"),
+            "package",
+            theme::cyan(),
+            540.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_export_container_modal(
+        &self,
+        m: ExportContainerModal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .p(px(10.))
+                    .rounded(px(9.))
+                    .bg(theme::surface2())
+                    .text_size(px(11.5))
+                    .text_color(theme::muted())
+                    .child(icon("container").size(px(14.)).text_color(theme::faint()))
+                    .child(t("目标容器"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .font_family(theme::FONT_MONO)
+                            .text_color(theme::text())
+                            .child(m.name.clone()),
+                    ),
+            )
+            .child(labeled_field(
+                t("导出文件路径"),
+                true,
+                Some(t("宿主机上的 .tar 文件")),
+                input_box(&m.path, true, 38.),
+            ))
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::faint())
+                    .child(t(
+                        "使用引擎 export 命令把容器文件系统导出为 tar 归档；挂载卷中的数据不包含在内。相对路径会相对于 Whaler 的当前工作目录。",
+                    )),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "export-cancel",
+            "export-submit",
+            t("导出容器"),
+            Some("download"),
+            false,
+            cx,
+        );
+        modal_shell(
+            t("导出容器文件系统"),
+            t("将容器根文件系统保存为宿主机上的 tar 文件"),
+            "download",
+            theme::blue(),
+            540.,
             body,
             footer,
             cx,

@@ -103,6 +103,16 @@ pub struct RunSpec {
     pub privileged: bool,
     pub auto_remove: bool,
     pub publish_all: bool,
+    /// Create the container without starting it (uses `create` instead of `run -d`).
+    #[serde(default = "default_start")]
+    pub start: bool,
+    /// Optional Podman Pod name or ID to join (`--pod`).
+    #[serde(default)]
+    pub pod: String,
+}
+
+fn default_start() -> bool {
+    true
 }
 
 impl Default for RunSpec {
@@ -122,13 +132,19 @@ impl Default for RunSpec {
             privileged: false,
             auto_remove: false,
             publish_all: false,
+            start: true,
+            pod: String::new(),
         }
     }
 }
 
 impl RunSpec {
     pub fn args(&self) -> Vec<String> {
-        let mut a: Vec<String> = vec!["run".into(), "-d".into()];
+        let mut a: Vec<String> = if self.start {
+            vec!["run".into(), "-d".into()]
+        } else {
+            vec!["create".into()]
+        };
         if self.auto_remove {
             a.push("--rm".into());
         }
@@ -189,6 +205,11 @@ impl RunSpec {
         }
         if self.publish_all {
             a.push("--publish-all".into());
+        }
+        let pod = self.pod.trim();
+        if !pod.is_empty() {
+            a.push("--pod".into());
+            a.push(pod.to_string());
         }
         a.push(self.image.trim().to_string());
         if let Ok(parts) = shell_words::split(self.command.trim()) {
@@ -1000,6 +1021,15 @@ mod tests {
         let preview = spec.preview(&Profile::local(EngineKind::Docker));
         assert!(preview.starts_with("docker run -d --name web"));
         assert!(preview.ends_with("nginx:alpine nginx -g 'daemon off;'"));
+
+        spec.start = false;
+        spec.pod = "media-pod".into();
+        let args = spec.args();
+        assert_eq!(args[0], "create");
+        assert!(!args.contains(&"-d".to_string()));
+        let pos = args.iter().position(|a| a == "--pod").unwrap();
+        assert_eq!(args[pos + 1], "media-pod");
+        assert_eq!(args.last().unwrap(), "daemon off;");
     }
 
     #[test]

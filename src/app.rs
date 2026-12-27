@@ -398,11 +398,13 @@ pub struct RunModal {
     pub workdir: Entity<TextInput>,
     pub memory: Entity<TextInput>,
     pub cpus: Entity<TextInput>,
+    pub pod: Entity<TextInput>,
     pub template_name: Entity<TextInput>,
     pub restart: String,
     pub privileged: bool,
     pub auto_remove: bool,
     pub publish_all: bool,
+    pub create_only: bool,
     pub save_template: bool,
 }
 
@@ -423,6 +425,8 @@ impl RunModal {
             privileged: self.privileged,
             auto_remove: self.auto_remove,
             publish_all: self.publish_all,
+            start: !self.create_only,
+            pod: self.pod.read(cx).value().trim().to_string(),
         }
     }
 }
@@ -483,6 +487,22 @@ pub struct TagImageModal {
 }
 
 #[derive(Clone)]
+pub struct CommitContainerModal {
+    pub id: String,
+    pub name: String,
+    pub reference: Entity<TextInput>,
+    pub message: Entity<TextInput>,
+    pub pause: bool,
+}
+
+#[derive(Clone)]
+pub struct ExportContainerModal {
+    pub id: String,
+    pub name: String,
+    pub path: Entity<TextInput>,
+}
+
+#[derive(Clone)]
 pub struct ConfirmModal {
     pub title: String,
     pub message: String,
@@ -522,6 +542,8 @@ pub enum Modal {
     AddProfile(AddProfileModal),
     Rename(RenameModal),
     TagImage(TagImageModal),
+    CommitContainer(CommitContainerModal),
+    ExportContainer(ExportContainerModal),
     Confirm(ConfirmModal),
     Palette(PaletteModal),
 }

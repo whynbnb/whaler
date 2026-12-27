@@ -1844,6 +1844,48 @@ pub fn rename_container(profile: &Profile, id: &str, new_name: &str) -> Result<S
     Ok(tf!("容器已重命名为 {}", new_name))
 }
 
+/// Commit a container's current filesystem as a new image.
+pub fn commit_container(
+    profile: &Profile,
+    id: &str,
+    reference: &str,
+    message: &str,
+    pause: bool,
+) -> Result<String, String> {
+    let reference = reference.trim();
+    if reference.is_empty() {
+        return Err(t("请填写新镜像名称，例如 myapp:snapshot").into());
+    }
+    let mut args = vec![s("commit")];
+    if !pause {
+        args.push(s("--pause=false"));
+    }
+    let message = message.trim();
+    if !message.is_empty() {
+        args.push(s("-m"));
+        args.push(arg(message));
+    }
+    args.push(arg(id));
+    args.push(arg(reference));
+    let out = run_owned(profile, args)?;
+    let created = out.trim();
+    if created.is_empty() {
+        Ok(tf!("已提交容器为新镜像 {}", reference))
+    } else {
+        Ok(tf!("已提交镜像 {} · {}", reference, short_id(created)))
+    }
+}
+
+/// Export a container's filesystem as a tar archive on the host.
+pub fn export_container(profile: &Profile, id: &str, path: &str) -> Result<String, String> {
+    let path = path.trim();
+    if path.is_empty() {
+        return Err(t("请填写导出的宿主机文件路径").into());
+    }
+    run_owned(profile, vec![s("export"), s("-o"), arg(path), arg(id)])?;
+    Ok(tf!("容器文件系统已导出到 {}", path))
+}
+
 /// Run an action over many containers, collecting per-item failures.
 pub fn bulk_container_action(
     profile: &Profile,

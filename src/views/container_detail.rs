@@ -173,15 +173,32 @@ impl Whaler {
             .map(|d| d.running)
             .or_else(|| snap_c.map(|c| c.is_running()))
             .unwrap_or(false);
+        let is_paused = detail
+            .map(|d| d.paused)
+            .unwrap_or_else(|| state == "paused");
+        let is_active = is_running || is_paused || state == "restarting";
         let short = short_id(&cid);
         let tab = focus.tab;
 
         // ── Header card ──
         let id_toggle = cid.clone();
         let name_toggle = name.clone();
-        let toggle_verb = if is_running { "stop" } else { "start" };
-        let toggle_label = if is_running { t("停止") } else { t("启动") };
-        let toggle_icon = if is_running { "square" } else { "play" };
+        let (toggle_verb, toggle_label, toggle_icon) = if is_paused {
+            ("unpause", t("恢复"), "play")
+        } else if is_running || state == "restarting" {
+            ("stop", t("停止"), "square")
+        } else {
+            ("start", t("启动"), "play")
+        };
+        let id_pause = cid.clone();
+        let name_pause = name.clone();
+        let id_kill = cid.clone();
+        let name_kill = name.clone();
+        let id_commit = cid.clone();
+        let name_commit = name.clone();
+        let image_commit = image.clone();
+        let id_export = cid.clone();
+        let name_export = name.clone();
         let id_restart = cid.clone();
         let name_restart = name.clone();
         let id_rename = cid.clone();
@@ -268,7 +285,7 @@ impl Whaler {
             .flex_wrap()
             .justify_end()
             .child(
-                if is_running {
+                if is_active && !is_paused {
                     btn_secondary("detail-toggle", Some(toggle_icon), toggle_label)
                 } else {
                     btn_primary("detail-toggle", Some(toggle_icon), toggle_label)
@@ -282,6 +299,34 @@ impl Whaler {
                     );
                 })),
             )
+            .when(is_running, |d| {
+                d.child(
+                    btn_secondary("detail-pause", Some("pause"), t("暂停")).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            this.do_container_action(
+                                id_pause.clone(),
+                                name_pause.clone(),
+                                "pause",
+                                cx,
+                            );
+                        },
+                    )),
+                )
+            })
+            .when(is_active, |d| {
+                d.child(
+                    btn_danger_ghost("detail-kill", Some("zap"), t("强制终止")).on_click(
+                        cx.listener(move |this, _, _, cx| {
+                            this.do_container_action(
+                                id_kill.clone(),
+                                name_kill.clone(),
+                                "kill",
+                                cx,
+                            );
+                        }),
+                    ),
+                )
+            })
             .child(
                 btn_secondary("detail-restart", Some("rotate-cw"), t("重启")).on_click(
                     cx.listener(move |this, _, _, cx| {
@@ -308,6 +353,29 @@ impl Whaler {
                 btn_ghost("detail-rename", Some("file-text"), t("重命名")).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.open_rename_modal(id_rename.clone(), name_rename.clone(), cx);
+                    },
+                )),
+            )
+            .child(
+                btn_ghost("detail-commit", Some("package"), t("提交镜像")).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.open_commit_container_modal(
+                            id_commit.clone(),
+                            name_commit.clone(),
+                            image_commit.clone(),
+                            cx,
+                        );
+                    },
+                )),
+            )
+            .child(
+                btn_ghost("detail-export", Some("download"), t("导出")).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.open_export_container_modal(
+                            id_export.clone(),
+                            name_export.clone(),
+                            cx,
+                        );
                     },
                 )),
             )

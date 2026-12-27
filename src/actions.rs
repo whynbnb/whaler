@@ -699,6 +699,7 @@ impl Whaler {
         let workdir = self.make_input(cx, "/app", &spec.working_dir, false);
         let memory = self.make_input(cx, "512m", &spec.memory, false);
         let cpus = self.make_input(cx, "1.5", &spec.cpus, false);
+        let pod = self.make_input(cx, t("留空不加入 Pod（Podman 专属）"), &spec.pod, false);
         let template_name = self.make_input(cx, t("模板名称（可选）"), "", false);
         let restart = if spec.restart.trim().is_empty() {
             "unless-stopped".to_string()
@@ -716,11 +717,13 @@ impl Whaler {
             workdir: workdir.clone(),
             memory: memory.clone(),
             cpus: cpus.clone(),
+            pod: pod.clone(),
             template_name: template_name.clone(),
             restart,
             privileged: spec.privileged,
             auto_remove: spec.auto_remove,
             publish_all: spec.publish_all,
+            create_only: !spec.start,
             save_template: false,
         });
         self.track_modal_inputs(
@@ -736,6 +739,7 @@ impl Whaler {
                 workdir,
                 memory,
                 cpus,
+                pod,
                 template_name,
             ],
         );
@@ -853,6 +857,74 @@ impl Whaler {
         });
         self.track_modal_inputs(cx, &[target.clone()]);
         self.focus_input(&target, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_commit_container_modal(
+        &mut self,
+        id: String,
+        name: String,
+        image: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin_modal();
+        let base = image
+            .split('@')
+            .next()
+            .unwrap_or(&image)
+            .rsplit('/')
+            .next()
+            .unwrap_or("container");
+        let base = base.split(':').next().unwrap_or("container");
+        let suggestion = format!(
+            "{}:snapshot",
+            if base.is_empty() { "container" } else { base }
+        );
+        let reference = self.make_input(cx, t("例如 myapp:backup"), &suggestion, true);
+        let message = self.make_input(cx, t("提交说明（可选）"), "", false);
+        self.modal = Modal::CommitContainer(CommitContainerModal {
+            id,
+            name,
+            reference: reference.clone(),
+            message: message.clone(),
+            pause: true,
+        });
+        self.track_modal_inputs(cx, &[reference.clone(), message]);
+        self.focus_input(&reference, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_export_container_modal(
+        &mut self,
+        id: String,
+        name: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin_modal();
+        let safe: String = name
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let suggestion = format!("{}.tar", if safe.is_empty() { "container" } else { &safe });
+        let path = self.make_input(
+            cx,
+            t("宿主机路径，例如 /home/user/backup.tar"),
+            &suggestion,
+            true,
+        );
+        self.modal = Modal::ExportContainer(ExportContainerModal {
+            id,
+            name,
+            path: path.clone(),
+        });
+        self.track_modal_inputs(cx, &[path.clone()]);
+        self.focus_input(&path, cx);
         cx.notify();
     }
 
@@ -1065,6 +1137,47 @@ impl Whaler {
                 let source = m.source;
                 let title = tf!("标记镜像为 {}", target);
                 self.run_task(title, cx, move |p| engine::tag_image(p, &source, &target));
+            }
+            Modal::CommitContainer(m) => {
+                let reference = m.reference.read(cx).value().trim().to_string();
+                if reference.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写新镜像名称"),
+                        t("例如 myapp:snapshot"),
+                        cx,
+                    );
+                    self.focus_input(&m.reference, cx);
+                    return;
+                }
+                let message = m.message.read(cx).value().trim().to_string();
+                let pause = m.pause;
+                let id = m.id;
+                let name = m.name;
+                self.close_modal(cx);
+                let title = tf!("提交容器 {} 为镜像", name);
+                let target = reference.clone();
+                self.run_task(title, cx, move |p| {
+                    engine::commit_container(p, &id, &target, &message, pause)
+                });
+            }
+            Modal::ExportContainer(m) => {
+                let path = m.path.read(cx).value().trim().to_string();
+                if path.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写导出路径"),
+                        t("例如 /home/user/backup.tar"),
+                        cx,
+                    );
+                    self.focus_input(&m.path, cx);
+                    return;
+                }
+                let id = m.id;
+                let name = m.name;
+                self.close_modal(cx);
+                let title = tf!("导出容器 {}", name);
+                self.run_task(title, cx, move |p| engine::export_container(p, &id, &path));
             }
             Modal::Confirm(m) => {
                 self.close_modal(cx);
@@ -1811,7 +1924,12 @@ impl Whaler {
         } else {
             spec.name.clone()
         };
-        let title = tf!("启动容器 {}", label);
+        let started = spec.start;
+        let title = if started {
+            tf!("启动容器 {}", label)
+        } else {
+            tf!("创建容器 {}", label)
+        };
         self.pending_tasks += 1;
         self.next_auto_refresh = Instant::now() + Duration::from_secs(8);
         cx.notify();
@@ -1820,7 +1938,7 @@ impl Whaler {
                 .background_spawn(async move { engine::run_container(&profile, &spec) })
                 .await;
             let _ = this.update(cx, |this: &mut Whaler, cx| {
-                this.finish_run(title, res, cx);
+                this.finish_run(title, started, res, cx);
             });
         })
         .detach();
@@ -1829,6 +1947,7 @@ impl Whaler {
     fn finish_run(
         &mut self,
         title: String,
+        started: bool,
         result: Result<String, String>,
         cx: &mut Context<Self>,
     ) {
@@ -1836,8 +1955,18 @@ impl Whaler {
         match result {
             Ok(id) => {
                 let id = id.trim().to_string();
-                self.push_activity(title.clone(), true, tf!("容器已启动 · ID {}", id));
-                self.toast(ToastKind::Success, title, t("容器已启动"), cx);
+                if started {
+                    self.push_activity(title.clone(), true, tf!("容器已启动 · ID {}", id));
+                    self.toast(ToastKind::Success, title, t("容器已启动"), cx);
+                } else {
+                    self.push_activity(title.clone(), true, tf!("容器已创建 · ID {}", id));
+                    self.toast(
+                        ToastKind::Success,
+                        title,
+                        t("容器已创建，可在列表中手动启动"),
+                        cx,
+                    );
+                }
                 self.page = Page::Containers;
                 self.selected_containers.clear();
                 self.container_filter = ContainerFilter::All;
