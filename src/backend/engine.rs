@@ -739,10 +739,53 @@ pub fn inspect_container(
         .next()
         .ok_or_else(|| "inspect 未返回数据".to_string())?;
     let mut d = parse_container_detail(&v, &out);
-    if d.ports.is_empty() {
-        d.ports = baseline_ports.to_vec();
-    }
+    d.ports = merge_baseline_ports(d.ports, baseline_ports);
     Ok(d)
+}
+
+/// Merge port mappings from the list snapshot into inspect-derived ports.
+///
+/// Inspect is authoritative for published bindings (e.g. Docker `PortBindings`),
+/// but Podman inspect can omit published bindings or only list exposed ports.
+/// Then the list snapshot (from `ps`) fills the gaps.
+fn merge_baseline_ports(mut ports: Vec<Port>, baseline: &[Port]) -> Vec<Port> {
+    for bp in baseline {
+        let exact = ports.iter().any(|p| {
+            p.container_port == bp.container_port
+                && p.host_port == bp.host_port
+                && p.protocol == bp.protocol
+                && p.host_ip == bp.host_ip
+        });
+        if exact {
+            continue;
+        }
+        if bp.host_port > 0 {
+            // Replace an exposed-only entry for the same container port.
+            if let Some(existing) = ports.iter_mut().find(|p| {
+                p.container_port == bp.container_port
+                    && p.protocol == bp.protocol
+                    && p.host_port == 0
+            }) {
+                *existing = bp.clone();
+                continue;
+            }
+            // Avoid duplicate published mappings that differ only by host IP notation.
+            let same_mapping = ports.iter().any(|p| {
+                p.container_port == bp.container_port
+                    && p.protocol == bp.protocol
+                    && p.host_port == bp.host_port
+            });
+            if !same_mapping {
+                ports.push(bp.clone());
+            }
+        } else if !ports
+            .iter()
+            .any(|p| p.container_port == bp.container_port && p.protocol == bp.protocol)
+        {
+            ports.push(bp.clone());
+        }
+    }
+    dedupe_ports(ports)
 }
 
 fn parse_container_detail(v: &Value, raw_out: &str) -> ContainerDetail {
@@ -1453,7 +1496,11 @@ pub fn create_volume(
     } else {
         driver.trim()
     }));
-    for l in labels.lines().map(|l| l.trim()).filter(|l| !l.is_empty()) {
+    for l in labels
+        .split([',', '\n'])
+        .map(|l| l.trim())
+        .filter(|l| !l.is_empty())
+    {
         args.push(s("--label"));
         args.push(arg(l));
     }
@@ -2149,6 +2196,34 @@ mod tests {
         let bare = parse_docker_ports("80/tcp, 443/tcp");
         assert_eq!(bare.len(), 2);
         assert_eq!(bare[0].host_port, 0);
+    }
+
+    #[test]
+    fn baseline_ports_merge() {
+        let published = Port {
+            host_ip: "127.0.0.1".into(),
+            host_port: 18091,
+            container_port: 80,
+            protocol: "tcp".into(),
+        };
+        // Podman-style exposed-only entry is upgraded by the list snapshot.
+        let exposed = Port {
+            host_ip: String::new(),
+            host_port: 0,
+            container_port: 80,
+            protocol: "tcp".into(),
+        };
+        let merged = merge_baseline_ports(vec![exposed.clone()], &[published.clone()]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].host_port, 18091);
+        assert_eq!(merged[0].host_ip, "127.0.0.1");
+        // No duplicate when inspect already has the published mapping.
+        let merged = merge_baseline_ports(vec![published.clone()], &[published.clone()]);
+        assert_eq!(merged.len(), 1);
+        // Exposed-only baseline does not add noise when a published mapping exists.
+        let merged = merge_baseline_ports(vec![published], &[exposed]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].host_port, 18091);
     }
 
     #[test]
