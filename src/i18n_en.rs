@@ -43,6 +43,7 @@ static EN: &[(&str, &str)] = &[
     ("8080:80, 8443:443（可选）", "8080:80, 8443:443 (optional)"),
     ("BuildKit / Buildah 缓存", "BuildKit / Buildah cache"),
     ("CPU 使用率", "CPU usage"),
+    ("CPU 峰值 {}", "CPU peak {}"),
     ("CPU 限制", "CPU limit"),
     ("Compose 内容不能为空", "Compose content cannot be empty"),
     (
@@ -535,6 +536,7 @@ static EN: &[(&str, &str)] = &[
     ("内存", "Memory"),
     ("内存 {} · CPU {} 核", "Memory {} · CPU {} cores"),
     ("内存使用", "Memory usage"),
+    ("内存峰值 {}", "Memory peak {}"),
     (
         "内存键值数据库与缓存，默认映射 6379 → 6379",
         "In-memory key-value store and cache, maps 6379 → 6379 by default",
@@ -874,6 +876,7 @@ static EN: &[(&str, &str)] = &[
         "Container networks, subnets, and gateways",
     ),
     ("容器详情", "Container details"),
+    ("容器资源趋势", "Container resource trend"),
     (
         "容器进程默认以 root（UID 0）身份运行，逃逸后可直接获得宿主机 root 权限。",
         "Container processes run as root (UID 0) by default; an escape grants host root access.",
@@ -1459,6 +1462,7 @@ static EN: &[(&str, &str)] = &[
     ("更新雷达 · {} 个可更新", "Update radar · {} available"),
     ("更新雷达正在扫描", "Update radar is scanning"),
     ("最后更新 {}", "Last updated {}"),
+    ("最近 {} 次采样", "Last {} samples"),
     ("最近事件", "Recent events"),
     ("最近退出码 {}", "Last exit code {}"),
     ("有可用更新", "Update available"),

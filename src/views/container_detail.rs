@@ -623,6 +623,77 @@ impl Whaler {
                 restart_sub,
             ));
 
+        let cpu_history: Vec<f32> = focus.cpu_history.iter().copied().collect();
+        let mem_history: Vec<u64> = focus.mem_history.iter().copied().collect();
+        let trend_card: AnyElement = if cpu_history.len() >= 2 || mem_history.len() >= 2 {
+            let mem_peak = mem_history.iter().copied().max().unwrap_or(0);
+            let cpu_peak = cpu_history.iter().cloned().fold(0.0_f32, f32::max);
+            card_pad()
+                .flex()
+                .flex_col()
+                .gap(px(9.))
+                .w_full()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(10.))
+                        .flex_wrap()
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(
+                                    div()
+                                        .text_size(px(13.5))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme::text())
+                                        .child(t("容器资源趋势")),
+                                )
+                                .child(pill(
+                                    tf!("最近 {} 次采样", cpu_history.len().max(mem_history.len())),
+                                    theme::faint(),
+                                    theme::surface2(),
+                                )),
+                        )
+                        .child(
+                            div()
+                                .flex()
+                                .items_center()
+                                .gap(px(12.))
+                                .text_size(px(11.))
+                                .text_color(theme::muted())
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(5.))
+                                        .child(dot(theme::accent(), 6.))
+                                        .child(tf!("CPU 峰值 {}", format!("{:.1}%", cpu_peak))),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(5.))
+                                        .child(dot(theme::blue(), 6.))
+                                        .child(tf!("内存峰值 {}", format_bytes(mem_peak))),
+                                ),
+                        ),
+                )
+                .child(
+                    div()
+                        .w_full()
+                        .h(px(150.))
+                        .child(crate::charts::resource_chart(cpu_history, mem_history)),
+                )
+                .into_any_element()
+        } else {
+            div().into_any_element()
+        };
+
         let mut banners: Vec<AnyElement> = vec![];
         if focus.detail_loading && detail.is_none() {
             banners.push(
@@ -1082,6 +1153,7 @@ impl Whaler {
             .gap(px(12.))
             .w_full()
             .child(stats_row)
+            .child(trend_card)
             .children(banners)
             .child(
                 div()

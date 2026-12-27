@@ -10,7 +10,7 @@ use crate::input::{InputEvent, TextInput};
 use crate::tf;
 use gpui::prelude::*;
 use gpui::{Context, Entity, Focusable, ScrollHandle};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 pub fn ellipsize(s: &str, max: usize) -> String {
@@ -229,6 +229,26 @@ impl Whaler {
         }
         while self.mem_history.len() > HISTORY_LEN {
             self.mem_history.pop_front();
+        }
+
+        // Per-container resource history for the open container detail.
+        if self.snapshot.info.connected {
+            let sample = self
+                .focus
+                .as_ref()
+                .and_then(|f| self.snapshot.stats_for(&f.id))
+                .map(|s| (s.cpu_percent as f32, s.mem_usage));
+            if let Some(focus) = &mut self.focus {
+                let (cpu, mem) = sample.unwrap_or((0.0, 0));
+                focus.cpu_history.push_back(cpu);
+                focus.mem_history.push_back(mem);
+                while focus.cpu_history.len() > HISTORY_LEN {
+                    focus.cpu_history.pop_front();
+                }
+                while focus.mem_history.len() > HISTORY_LEN {
+                    focus.mem_history.pop_front();
+                }
+            }
         }
 
         // Keep open drawers in sync with refreshed snapshot data.
@@ -2344,6 +2364,8 @@ impl Whaler {
             files_loaded: false,
             files_scroll: ScrollHandle::new(),
             config_scroll: ScrollHandle::new(),
+            cpu_history: VecDeque::with_capacity(HISTORY_LEN),
+            mem_history: VecDeque::with_capacity(HISTORY_LEN),
         });
         self.page = Page::Containers;
         self.query.clear();

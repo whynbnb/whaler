@@ -372,6 +372,8 @@ pub struct ContainerFocus {
     pub files_loaded: bool,
     pub files_scroll: ScrollHandle,
     pub config_scroll: ScrollHandle,
+    pub cpu_history: VecDeque<f32>,
+    pub mem_history: VecDeque<u64>,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
