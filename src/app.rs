@@ -487,6 +487,41 @@ pub struct TagImageModal {
 }
 
 #[derive(Clone)]
+pub struct BuildImageModal {
+    pub context: Entity<TextInput>,
+    pub dockerfile: Entity<TextInput>,
+    pub tags: Entity<TextInput>,
+    pub build_args: Entity<TextInput>,
+    pub target: Entity<TextInput>,
+    pub no_cache: bool,
+    pub pull: bool,
+}
+
+#[derive(Clone)]
+pub struct PushImageModal {
+    pub reference: Entity<TextInput>,
+}
+
+#[derive(Clone)]
+pub struct SaveImageModal {
+    pub references: Entity<TextInput>,
+    pub path: Entity<TextInput>,
+}
+
+#[derive(Clone)]
+pub struct LoadImageModal {
+    pub path: Entity<TextInput>,
+}
+
+#[derive(Clone)]
+pub struct RegistryAuthModal {
+    pub server: Entity<TextInput>,
+    pub username: Entity<TextInput>,
+    pub password: Entity<TextInput>,
+    pub logout: bool,
+}
+
+#[derive(Clone)]
 pub struct CommitContainerModal {
     pub id: String,
     pub name: String,
@@ -542,6 +577,11 @@ pub enum Modal {
     AddProfile(AddProfileModal),
     Rename(RenameModal),
     TagImage(TagImageModal),
+    BuildImage(BuildImageModal),
+    PushImage(PushImageModal),
+    SaveImage(SaveImageModal),
+    LoadImage(LoadImageModal),
+    RegistryAuth(RegistryAuthModal),
     CommitContainer(CommitContainerModal),
     ExportContainer(ExportContainerModal),
     Confirm(ConfirmModal),

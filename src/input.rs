@@ -53,6 +53,7 @@ pub struct TextInput {
     is_selecting: bool,
     pub monospace: bool,
     pub emit_submit: bool,
+    pub masked: bool,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -77,11 +78,17 @@ impl TextInput {
             is_selecting: false,
             monospace: false,
             emit_submit: true,
+            masked: false,
         }
     }
 
     pub fn monospace(mut self, yes: bool) -> Self {
         self.monospace = yes;
+        self
+    }
+
+    pub fn masked(mut self, yes: bool) -> Self {
+        self.masked = yes;
         self
     }
 
@@ -596,6 +603,11 @@ impl Element for TextElement {
 
         let (display_text, text_color) = if content.is_empty() {
             (input.placeholder.clone(), theme::faint().into())
+        } else if input.masked {
+            (
+                gpui::SharedString::from("*".repeat(content.len())),
+                style.color,
+            )
         } else {
             (content, style.color)
         };

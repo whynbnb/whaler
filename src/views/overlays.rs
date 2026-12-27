@@ -219,6 +219,11 @@ impl Whaler {
             Modal::AddProfile(m) => self.render_add_profile_modal(m, cx),
             Modal::Rename(m) => self.render_rename_modal(m, cx),
             Modal::TagImage(m) => self.render_tag_modal(m, cx),
+            Modal::BuildImage(m) => self.render_build_image_modal(m, cx),
+            Modal::PushImage(m) => self.render_push_image_modal(m, cx),
+            Modal::SaveImage(m) => self.render_save_image_modal(m, cx),
+            Modal::LoadImage(m) => self.render_load_image_modal(m, cx),
+            Modal::RegistryAuth(m) => self.render_registry_auth_modal(m, cx),
             Modal::CommitContainer(m) => self.render_commit_container_modal(m, cx),
             Modal::ExportContainer(m) => self.render_export_container_modal(m, cx),
             Modal::Confirm(m) => self.render_confirm_modal(m, cx),
@@ -1348,6 +1353,430 @@ impl Whaler {
         )
     }
 
+    fn build_preview(&self, m: &BuildImageModal, cx: &Context<Self>) -> String {
+        let profile = self
+            .config
+            .active()
+            .cloned()
+            .unwrap_or_else(|| Profile::local(EngineKind::Docker));
+        let mut parts: Vec<String> = vec![profile.binary.clone()];
+        parts.extend(profile.exec_args());
+        parts.push("build".into());
+        for tag in split_list(&m.tags.read(cx).value()) {
+            parts.push("-t".into());
+            parts.push(shell_quote(&tag));
+        }
+        let dockerfile = m.dockerfile.read(cx).value().trim().to_string();
+        if !dockerfile.is_empty() {
+            parts.push("-f".into());
+            parts.push(shell_quote(&dockerfile));
+        }
+        for arg in split_list(&m.build_args.read(cx).value()) {
+            parts.push("--build-arg".into());
+            parts.push(shell_quote(&arg));
+        }
+        let target = m.target.read(cx).value().trim().to_string();
+        if !target.is_empty() {
+            parts.push("--target".into());
+            parts.push(shell_quote(&target));
+        }
+        if m.no_cache {
+            parts.push("--no-cache".into());
+        }
+        if m.pull {
+            parts.push("--pull".into());
+        }
+        let context = m.context.read(cx).value().trim().to_string();
+        parts.push(shell_quote(if context.is_empty() { "." } else { &context }));
+        parts.join(" ")
+    }
+
+    fn render_build_image_modal(&self, m: BuildImageModal, cx: &mut Context<Self>) -> AnyElement {
+        let preview = self.build_preview(&m, cx);
+        let no_cache = m.no_cache;
+        let pull = m.pull;
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .w_full()
+                    .child(
+                        labeled_field(
+                            t("构建上下文目录"),
+                            true,
+                            Some(t("包含 Dockerfile 的目录或 Git URL")),
+                            input_box(&m.context, true, 38.),
+                        )
+                        .flex_1()
+                        .min_w(px(0.)),
+                    )
+                    .child(
+                        labeled_field(
+                            t("Dockerfile 路径"),
+                            false,
+                            Some(t("留空使用上下文目录下的 Dockerfile")),
+                            input_box(&m.dockerfile, true, 38.),
+                        )
+                        .flex_1()
+                        .min_w(px(0.)),
+                    ),
+            )
+            .child(labeled_field(
+                t("镜像标签"),
+                true,
+                Some(t("可填写多个，逗号分隔")),
+                input_box(&m.tags, true, 38.),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .w_full()
+                    .child(
+                        labeled_field(
+                            t("构建参数"),
+                            false,
+                            Some(t("--build-arg，KEY=VALUE")),
+                            input_box(&m.build_args, true, 38.),
+                        )
+                        .flex_1()
+                        .min_w(px(0.)),
+                    )
+                    .child(
+                        labeled_field(
+                            t("目标阶段"),
+                            false,
+                            Some(t("--target（可选）")),
+                            input_box(&m.target, false, 38.),
+                        )
+                        .w(px(210.))
+                        .flex_none(),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .flex_wrap()
+                    .child(
+                        check_chip(
+                            "build-no-cache",
+                            no_cache,
+                            t("不使用构建缓存"),
+                            Some("sparkles"),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Modal::BuildImage(m) = &mut this.modal {
+                                m.no_cache = !m.no_cache;
+                                cx.notify();
+                            }
+                        })),
+                    )
+                    .child(
+                        check_chip(
+                            "build-pull",
+                            pull,
+                            t("始终拉取最新基础镜像"),
+                            Some("download"),
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            if let Modal::BuildImage(m) = &mut this.modal {
+                                m.pull = !m.pull;
+                                cx.notify();
+                            }
+                        })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(11.5))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(theme::muted())
+                    .child(icon("terminal").size(px(14.)).text_color(theme::faint()))
+                    .child(t("命令预览")),
+            )
+            .child(code_block(preview, 11.0))
+            .into_any_element();
+        let footer = modal_footer(
+            "build-cancel",
+            "build-submit",
+            t("开始构建"),
+            Some("package"),
+            false,
+            cx,
+        );
+        modal_shell(
+            t("构建镜像"),
+            t("使用 Docker / Podman CLI 从 Dockerfile 构建本地镜像"),
+            "package",
+            theme::cyan(),
+            720.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_push_image_modal(&self, m: PushImageModal, cx: &mut Context<Self>) -> AnyElement {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(labeled_field(
+                t("目标镜像引用"),
+                true,
+                Some(t("包含仓库地址、名称与标签")),
+                input_box(&m.reference, true, 38.),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .p(px(11.))
+                    .rounded(px(10.))
+                    .bg(theme::blue_soft())
+                    .text_color(theme::blue())
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .child(icon("info").size(px(14.)).mt(px(2.)).text_color(theme::blue()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child(t(
+                                "推送前请先登录目标仓库并确保标签与仓库路径一致；登录凭据由 docker / podman 自己保存。",
+                            )),
+                    ),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "push-cancel",
+            "push-submit",
+            t("开始推送"),
+            Some("upload"),
+            false,
+            cx,
+        );
+        modal_shell(
+            t("推送镜像"),
+            t("把本地镜像推送到远程仓库"),
+            "upload",
+            theme::accent(),
+            560.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_save_image_modal(&self, m: SaveImageModal, cx: &mut Context<Self>) -> AnyElement {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(labeled_field(
+                t("镜像引用"),
+                true,
+                Some(t("多个镜像用逗号分隔")),
+                input_box(&m.references, true, 38.),
+            ))
+            .child(labeled_field(
+                t("保存路径"),
+                true,
+                Some(t("宿主机上的 .tar 文件")),
+                input_box(&m.path, true, 38.),
+            ))
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::faint())
+                    .child(t(
+                        "使用 docker save / podman save 导出镜像归档，便于离线迁移与备份；相对路径相对于 Whaler 当前工作目录。",
+                    )),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "save-cancel",
+            "save-submit",
+            t("保存 tar"),
+            Some("download"),
+            false,
+            cx,
+        );
+        modal_shell(
+            t("保存镜像为 tar"),
+            t("将本地镜像导出为 tar 归档文件"),
+            "download",
+            theme::blue(),
+            560.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_load_image_modal(&self, m: LoadImageModal, cx: &mut Context<Self>) -> AnyElement {
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(labeled_field(
+                t("tar 文件路径"),
+                true,
+                Some(t("宿主机上的镜像归档")),
+                input_box(&m.path, true, 38.),
+            ))
+            .child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::faint())
+                    .child(t(
+                        "使用 docker load / podman load 从 tar 归档导入镜像；支持由 save 导出的归档以及标准 OCI / Docker 归档。",
+                    )),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "load-cancel",
+            "load-submit",
+            t("加载镜像"),
+            Some("upload"),
+            false,
+            cx,
+        );
+        modal_shell(
+            t("加载镜像 tar"),
+            t("从宿主机 tar 归档导入镜像"),
+            "upload",
+            theme::purple(),
+            560.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_registry_auth_modal(
+        &self,
+        m: RegistryAuthModal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let logout = m.logout;
+        let mut body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                div().flex().items_center().gap(px(8.)).flex_wrap().child(
+                    check_chip(
+                        "registry-logout-toggle",
+                        logout,
+                        t("退出登录模式"),
+                        Some("power"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Modal::RegistryAuth(m) = &mut this.modal {
+                            m.logout = !m.logout;
+                            cx.notify();
+                        }
+                    })),
+                ),
+            )
+            .child(labeled_field(
+                t("仓库地址"),
+                !logout,
+                Some(t("留空表示默认 Docker Hub")),
+                input_box(&m.server, true, 38.),
+            ));
+        if !logout {
+            body = body
+                .child(labeled_field(
+                    t("用户名"),
+                    true,
+                    None,
+                    input_box(&m.username, true, 38.),
+                ))
+                .child(labeled_field(
+                    t("密码或访问令牌"),
+                    true,
+                    Some(t("通过标准输入传递，仅由引擎保存")),
+                    input_box(&m.password, true, 38.),
+                ))
+                .child(
+                    div()
+                        .flex()
+                        .items_start()
+                        .gap(px(8.))
+                        .p(px(11.))
+                        .rounded(px(10.))
+                        .bg(theme::blue_soft())
+                        .text_color(theme::blue())
+                        .text_size(px(11.5))
+                        .line_height(px(18.))
+                        .child(icon("info").size(px(14.)).mt(px(2.)).text_color(theme::blue()))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .child(t(
+                                    "密码只通过 --password-stdin 传给当前引擎 CLI，不会写入 Whaler 配置或命令预览；凭据由 docker / podman 的登录存储管理。",
+                                )),
+                        ),
+                );
+        } else {
+            body = body.child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::faint())
+                    .child(t("从当前引擎的登录存储中移除该仓库的凭据。")),
+            );
+        }
+        let footer = modal_footer(
+            "registry-cancel",
+            "registry-submit",
+            if logout {
+                t("退出登录")
+            } else {
+                t("登录仓库")
+            },
+            Some(if logout { "power" } else { "lock" }),
+            false,
+            cx,
+        );
+        modal_shell(
+            if logout {
+                t("退出镜像仓库")
+            } else {
+                t("登录镜像仓库")
+            },
+            t("管理 docker / podman 的仓库登录凭据"),
+            "lock",
+            theme::accent(),
+            560.,
+            body.into_any_element(),
+            footer,
+            cx,
+        )
+    }
+
     fn render_commit_container_modal(
         &self,
         m: CommitContainerModal,
@@ -1631,10 +2060,14 @@ impl Whaler {
                 } else {
                     ref_name.clone()
                 };
+                let push_ref = ref_name.clone();
+                let save_ref = run_ref.clone();
+                let dangling = image.is_dangling();
                 let top_actions = div()
                     .flex()
                     .items_center()
                     .gap(px(8.))
+                    .flex_wrap()
                     .child(
                         btn_primary("drawer-image-run", Some("rocket"), t("用此镜像运行容器"))
                             .on_click(cx.listener(move |this, _, _, cx| {
@@ -1653,6 +2086,21 @@ impl Whaler {
                                 move |this, _, _, cx| this.copy_text(r.clone(), t("镜像引用"), cx)
                             }),
                         ),
+                    )
+                    .when(!dangling, |d| {
+                        d.child(
+                            btn_secondary("drawer-image-push", Some("upload"), t("推送")).on_click(
+                                cx.listener(move |this, _, _, cx| {
+                                    this.open_push_image_modal(push_ref.clone(), cx);
+                                }),
+                            ),
+                        )
+                    })
+                    .child(
+                        btn_secondary("drawer-image-save", Some("download"), t("保存 tar"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.open_save_image_modal(save_ref.clone(), cx);
+                            })),
                     );
                 body = body.child(top_actions);
                 if *loading {

@@ -860,6 +860,110 @@ impl Whaler {
         cx.notify();
     }
 
+    pub(crate) fn open_build_image_modal(
+        &mut self,
+        prefill_tag: Option<&str>,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin_modal();
+        let context = self.make_input(cx, t("构建上下文目录，例如 . 或 /home/user/app"), ".", true);
+        let dockerfile = self.make_input(cx, t("Dockerfile（可选，相对于上下文目录）"), "", true);
+        let tags = self.make_input(cx, "myapp:latest", prefill_tag.unwrap_or(""), true);
+        let build_args = self.make_input(cx, t("KEY=VALUE，逗号分隔（可选）"), "", true);
+        let target = self.make_input(cx, t("多阶段构建目标阶段（可选）"), "", false);
+        self.modal = Modal::BuildImage(BuildImageModal {
+            context: context.clone(),
+            dockerfile: dockerfile.clone(),
+            tags: tags.clone(),
+            build_args: build_args.clone(),
+            target: target.clone(),
+            no_cache: false,
+            pull: false,
+        });
+        self.track_modal_inputs(cx, &[context, dockerfile, tags.clone(), build_args, target]);
+        self.focus_input(&tags, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_push_image_modal(&mut self, reference: String, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let reference = self.make_input(cx, "registry.example.com/owner/app:tag", &reference, true);
+        self.modal = Modal::PushImage(PushImageModal {
+            reference: reference.clone(),
+        });
+        self.track_modal_inputs(cx, &[reference.clone()]);
+        self.focus_input(&reference, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_save_image_modal(&mut self, reference: String, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let references = self.make_input(cx, t("镜像引用，多个用逗号分隔"), &reference, true);
+        let safe = reference
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect::<String>();
+        let suggestion = format!("{}.tar", if safe.is_empty() { "image" } else { &safe });
+        let path = self.make_input(
+            cx,
+            t("宿主机 .tar 路径，例如 /home/user/image.tar"),
+            &suggestion,
+            true,
+        );
+        self.modal = Modal::SaveImage(SaveImageModal {
+            references: references.clone(),
+            path: path.clone(),
+        });
+        self.track_modal_inputs(cx, &[references, path.clone()]);
+        self.focus_input(&path, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_load_image_modal(&mut self, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let path = self.make_input(
+            cx,
+            t("宿主机 .tar 文件路径，例如 /home/user/image.tar"),
+            "",
+            true,
+        );
+        self.modal = Modal::LoadImage(LoadImageModal { path: path.clone() });
+        self.track_modal_inputs(cx, &[path.clone()]);
+        self.focus_input(&path, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn open_registry_auth_modal(&mut self, cx: &mut Context<Self>) {
+        self.begin_modal();
+        let server = self.make_input(
+            cx,
+            t("仓库地址，例如 docker.io / ghcr.io / registry.example.com"),
+            "",
+            true,
+        );
+        let username = self.make_input(cx, t("用户名"), "", true);
+        let password = cx.new(|cx| {
+            TextInput::new(cx, t("密码或访问令牌"), "")
+                .monospace(true)
+                .masked(true)
+        });
+        self.modal = Modal::RegistryAuth(RegistryAuthModal {
+            server: server.clone(),
+            username: username.clone(),
+            password: password.clone(),
+            logout: false,
+        });
+        self.track_modal_inputs(cx, &[server.clone(), username, password]);
+        self.focus_input(&server, cx);
+        cx.notify();
+    }
+
     pub(crate) fn open_commit_container_modal(
         &mut self,
         id: String,
@@ -1138,6 +1242,151 @@ impl Whaler {
                 let title = tf!("标记镜像为 {}", target);
                 self.run_task(title, cx, move |p| engine::tag_image(p, &source, &target));
             }
+            Modal::BuildImage(m) => {
+                let context = m.context.read(cx).value().trim().to_string();
+                if context.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写构建上下文目录"),
+                        t("例如 . 或 /home/user/app"),
+                        cx,
+                    );
+                    self.focus_input(&m.context, cx);
+                    return;
+                }
+                let tags = split_list(&m.tags.read(cx).value());
+                if tags.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写镜像标签"),
+                        t("例如 myapp:latest，多个标签用逗号分隔"),
+                        cx,
+                    );
+                    self.focus_input(&m.tags, cx);
+                    return;
+                }
+                let dockerfile = m.dockerfile.read(cx).value().trim().to_string();
+                let build_args = split_list(&m.build_args.read(cx).value());
+                let target = m.target.read(cx).value().trim().to_string();
+                let no_cache = m.no_cache;
+                let pull = m.pull;
+                self.close_modal(cx);
+                let title = tf!("构建镜像 {}", tags.join(", "));
+                self.run_task(title, cx, move |p| {
+                    engine::build_image(
+                        p,
+                        &context,
+                        &dockerfile,
+                        &tags,
+                        &build_args,
+                        no_cache,
+                        pull,
+                        &target,
+                    )
+                });
+            }
+            Modal::PushImage(m) => {
+                let reference = m.reference.read(cx).value().trim().to_string();
+                if reference.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写镜像引用"),
+                        t("例如 registry.example.com/owner/app:tag"),
+                        cx,
+                    );
+                    self.focus_input(&m.reference, cx);
+                    return;
+                }
+                self.close_modal(cx);
+                let title = tf!("推送镜像 {}", reference);
+                self.run_task(title, cx, move |p| engine::push_image(p, &reference));
+            }
+            Modal::SaveImage(m) => {
+                let references = split_list(&m.references.read(cx).value());
+                let path = m.path.read(cx).value().trim().to_string();
+                if references.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写镜像引用"),
+                        t("例如 nginx:alpine"),
+                        cx,
+                    );
+                    self.focus_input(&m.references, cx);
+                    return;
+                }
+                if path.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写保存路径"),
+                        t("例如 /home/user/image.tar"),
+                        cx,
+                    );
+                    self.focus_input(&m.path, cx);
+                    return;
+                }
+                self.close_modal(cx);
+                let title = tf!("保存镜像到 {}", path);
+                self.run_task(title, cx, move |p| {
+                    engine::save_image(p, &references, &path)
+                });
+            }
+            Modal::LoadImage(m) => {
+                let path = m.path.read(cx).value().trim().to_string();
+                if path.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写 tar 文件路径"),
+                        t("例如 /home/user/image.tar"),
+                        cx,
+                    );
+                    self.focus_input(&m.path, cx);
+                    return;
+                }
+                self.close_modal(cx);
+                let title = tf!("加载镜像 {}", path);
+                self.run_task(title, cx, move |p| engine::load_image(p, &path));
+            }
+            Modal::RegistryAuth(m) => {
+                let server = m.server.read(cx).value().trim().to_string();
+                let label = if server.is_empty() {
+                    t("默认仓库").to_string()
+                } else {
+                    server.clone()
+                };
+                if m.logout {
+                    self.close_modal(cx);
+                    let title = tf!("退出仓库 {}", label);
+                    self.run_task(title, cx, move |p| engine::registry_logout(p, &server));
+                } else {
+                    let username = m.username.read(cx).value().trim().to_string();
+                    let password = m.password.read(cx).value();
+                    if username.is_empty() {
+                        self.toast(
+                            ToastKind::Error,
+                            t("请填写仓库用户名"),
+                            t("用户名会明文传输给仓库用于登录"),
+                            cx,
+                        );
+                        self.focus_input(&m.username, cx);
+                        return;
+                    }
+                    if password.is_empty() {
+                        self.toast(
+                            ToastKind::Error,
+                            t("请填写仓库密码或访问令牌"),
+                            t("密码仅通过标准输入传给引擎，不会保存到配置"),
+                            cx,
+                        );
+                        self.focus_input(&m.password, cx);
+                        return;
+                    }
+                    self.close_modal(cx);
+                    let title = tf!("登录仓库 {}", label);
+                    self.run_task(title, cx, move |p| {
+                        engine::registry_login(p, &server, &username, &password)
+                    });
+                }
+            }
             Modal::CommitContainer(m) => {
                 let reference = m.reference.read(cx).value().trim().to_string();
                 if reference.is_empty() {
@@ -1210,6 +1459,27 @@ impl Whaler {
                 subtitle: t("从远程仓库下载镜像"),
                 icon: "download",
                 category: t("操作"),
+            },
+            PaletteItem {
+                id: "act:build-image",
+                title: t("构建镜像"),
+                subtitle: t("从 Dockerfile / Containerfile 构建新镜像"),
+                icon: "package",
+                category: t("操作"),
+            },
+            PaletteItem {
+                id: "act:load-image",
+                title: t("加载镜像 tar"),
+                subtitle: t("从宿主机 tar 归档导入镜像"),
+                icon: "upload",
+                category: t("操作"),
+            },
+            PaletteItem {
+                id: "act:registry-login",
+                title: t("镜像仓库登录"),
+                subtitle: t("登录或退出 Docker / Podman 镜像仓库"),
+                icon: "lock",
+                category: t("设置"),
             },
             PaletteItem {
                 id: "act:audit",
@@ -1381,6 +1651,9 @@ impl Whaler {
             "act:about" => self.open_about(cx),
             "act:run" => self.open_run_modal(None, cx),
             "act:pull" => self.open_pull_modal(None, cx),
+            "act:build-image" => self.open_build_image_modal(None, cx),
+            "act:load-image" => self.open_load_image_modal(cx),
+            "act:registry-login" => self.open_registry_auth_modal(cx),
             "act:audit" => {
                 self.navigate(Page::Security, cx);
                 self.run_audit(cx);

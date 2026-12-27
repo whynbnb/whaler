@@ -7,10 +7,12 @@ static EN: &[(&str, &str)] = &[
         "$ 输入命令并回车，在容器内以 /bin/sh -c 执行",
         "$ Type a command and press Enter to run it in the container via /bin/sh -c",
     ),
+    ("--build-arg，KEY=VALUE", "--build-arg, KEY=VALUE"),
     (
         "--context prod 或 --host ssh://user@host",
         "--context prod or --host ssh://user@host",
     ),
+    ("--target（可选）", "--target (optional)"),
     ("10 秒", "10s"),
     ("172.30.0.0/16（可选）", "172.30.0.0/16 (optional)"),
     ("172.30.0.1（可选）", "172.30.0.1 (optional)"),
@@ -41,8 +43,17 @@ static EN: &[(&str, &str)] = &[
         "Docker 引擎不支持 Pod，Pod 功能仅适用于 Podman。",
         "The Docker engine does not support Pods; Pod features require Podman.",
     ),
+    ("Dockerfile 路径", "Dockerfile path"),
+    (
+        "Dockerfile（可选，相对于上下文目录）",
+        "Dockerfile (optional, relative to context)",
+    ),
     ("Enter 快速启动 · 引擎 {}", "Enter to run · Engine {}"),
     ("Infra 容器", "Infra container"),
+    (
+        "KEY=VALUE，逗号分隔（可选）",
+        "KEY=VALUE, comma separated (optional)",
+    ),
     (
         "Linux（已验证） · macOS / Windows（代码支持）",
         "Linux (verified) · macOS / Windows (code support)",
@@ -134,6 +145,7 @@ static EN: &[(&str, &str)] = &[
         "postgres:16 · persistent volume",
     ),
     ("root (默认)", "root (default)"),
+    ("tar 文件路径", "Tar file path"),
     (
         "volume prune 会永久删除未挂载的数据卷。请先确认没有容器、备份任务或 Compose 项目仍依赖这些卷。",
         "volume prune permanently deletes unmounted volumes. First make sure no container, backup job, or Compose project still depends on them.",
@@ -187,6 +199,7 @@ static EN: &[(&str, &str)] = &[
         "Last checked: {} · read-only digest comparison; local images are never modified",
     ),
     ("上游地址", "Upstream repository"),
+    ("不使用构建缓存", "Do not use build cache"),
     ("不健康", "Unhealthy"),
     ("不支持的容器操作：{}", "Unsupported container action: {}"),
     ("不自动重启", "No auto-restart"),
@@ -251,12 +264,24 @@ static EN: &[(&str, &str)] = &[
         "Cannot remove a network while containers are connected",
     ),
     (
+        "从 Dockerfile / Containerfile 构建新镜像",
+        "Build a new image from a Dockerfile / Containerfile",
+    ),
+    (
         "从 docker / podman images 获取每个镜像的仓库摘要（sha256）。没有摘要的本地构建镜像会被标记为「仅本地」。",
         "Read each image's repository digest (sha256) from docker / podman images. Local builds without a digest are marked \"Local only\".",
     ),
     (
         "从右侧模板一键启动，或点击「运行容器」从任意镜像创建",
         "Launch from a template on the right, or click \"Run container\" to start from any image",
+    ),
+    (
+        "从宿主机 tar 归档导入镜像",
+        "Import an image from a host tar archive",
+    ),
+    (
+        "从当前引擎的登录存储中移除该仓库的凭据。",
+        "Remove this registry's credentials from the current engine's login store.",
     ),
     ("从远程仓库下载镜像", "Download an image from a registry"),
     (
@@ -273,8 +298,14 @@ static EN: &[(&str, &str)] = &[
     ),
     ("仓库 / 标签", "Repository / Tag"),
     ("仓库/名称:标签", "repository/name:tag"),
+    ("仓库地址", "Registry address"),
+    (
+        "仓库地址，例如 docker.io / ghcr.io / registry.example.com",
+        "Registry, for example docker.io / ghcr.io / registry.example.com",
+    ),
     ("仓库摘要", "Repo digest"),
     ("仓库标签", "Repo tags"),
+    ("仓库登录", "Registry login"),
     ("令牌响应不是合法 JSON", "Token response is not valid JSON"),
     ("以 root 用户运行", "Runs as root"),
     (
@@ -285,6 +316,10 @@ static EN: &[(&str, &str)] = &[
     ("作用域", "Scope"),
     ("作者", "Author"),
     ("使用", "Use"),
+    (
+        "使用 Docker / Podman CLI 从 Dockerfile 构建本地镜像",
+        "Build a local image from a Dockerfile using the Docker / Podman CLI",
+    ),
     (
         "使用 Docker/Podman secrets 或外部密钥管理服务注入凭据，避免明文写入环境变量。",
         "Inject credentials with Docker/Podman secrets or an external secret manager instead of plaintext environment variables.",
@@ -297,18 +332,38 @@ static EN: &[(&str, &str)] = &[
         "使用 docker compose / podman compose 创建的容器会自动按项目分组显示在这里；也可以为任意容器添加 compose 项目标签",
         "Containers created with docker compose / podman compose are grouped here by project automatically; you can also add compose project labels to any container",
     ),
+    (
+        "使用 docker load / podman load 从 tar 归档导入镜像；支持由 save 导出的归档以及标准 OCI / Docker 归档。",
+        "Uses docker load / podman load to import an image from a tar archive; supports archives written by save as well as standard OCI / Docker archives.",
+    ),
+    (
+        "使用 docker save / podman save 导出镜像归档，便于离线迁移与备份；相对路径相对于 Whaler 当前工作目录。",
+        "Uses docker save / podman save to export an image archive for offline migration and backup; relative paths resolve against Whaler's working directory.",
+    ),
     ("使用 latest 或未固定标签", "Uses latest or an unpinned tag"),
     (
         "使用引擎 export 命令把容器文件系统导出为 tar 归档；挂载卷中的数据不包含在内。相对路径会相对于 Whaler 的当前工作目录。",
         "Uses the engine export command to write the container filesystem as a tar archive; mounted volume data is not included. Relative paths resolve against Whaler's working directory.",
     ),
     (
+        "例如 . 或 /home/user/app",
+        "for example . or /home/user/app",
+    ),
+    (
         "例如 /home/user/backup.tar",
         "for example /home/user/backup.tar",
+    ),
+    (
+        "例如 /home/user/image.tar",
+        "for example /home/user/image.tar",
     ),
     ("例如 app-data", "e.g. app-data"),
     ("例如 media-pod", "e.g. media-pod"),
     ("例如 myapp:backup", "for example myapp:backup"),
+    (
+        "例如 myapp:latest，多个标签用逗号分隔",
+        "for example myapp:latest; separate multiple tags with commas",
+    ),
     ("例如 myapp:snapshot", "for example myapp:snapshot"),
     ("例如 myapp:v1.2", "e.g. myapp:v1.2"),
     ("例如 nginx:alpine", "e.g. nginx:alpine"),
@@ -320,10 +375,18 @@ static EN: &[(&str, &str)] = &[
         "例如 nginx:alpine 或 redis:7-alpine",
         "e.g. nginx:alpine or redis:7-alpine",
     ),
+    (
+        "例如 registry.example.com/owner/app:tag",
+        "for example registry.example.com/owner/app:tag",
+    ),
     ("例如 web-net", "e.g. web-net"),
     ("例如 生产 Docker", "e.g. Production Docker"),
     ("供应链", "Supply chain"),
+    ("保存 tar", "Save tar"),
     ("保存为启动模板", "Save as launch template"),
+    ("保存路径", "Save path"),
+    ("保存镜像为 tar", "Save image as tar"),
+    ("保存镜像到 {}", "Save images to {}"),
     ("偏好", "Preferences"),
     ("停止", "Stop"),
     ("停止全部", "Stop all"),
@@ -447,7 +510,19 @@ static EN: &[(&str, &str)] = &[
     ("刷新详情失败：{}", "Failed to refresh details: {}"),
     ("加入 Pod", "Join Pod"),
     ("加固", "Hardening"),
+    ("加载 tar", "Load tar"),
     ("加载中", "Loading"),
+    ("加载镜像", "Load image"),
+    ("加载镜像 tar", "Load image tar"),
+    ("加载镜像 {}", "Load image {}"),
+    (
+        "包含 Dockerfile 的目录或 Git URL",
+        "Directory containing the Dockerfile or a Git URL",
+    ),
+    (
+        "包含仓库地址、名称与标签",
+        "Includes registry, name, and tag",
+    ),
     ("包含容器 ({})", "Containers ({})"),
     ("包含的容器", "Contained containers"),
     ("占用 {}", "{} used"),
@@ -485,6 +560,10 @@ static EN: &[(&str, &str)] = &[
     ),
     ("可回收 {}", "Reclaimable {}"),
     ("可在终端中直接执行", "Can be run directly in a terminal"),
+    (
+        "可填写多个，逗号分隔",
+        "Multiple values allowed, comma separated",
+    ),
     ("可执行文件", "Executable"),
     ("可更新", "Update available"),
     ("可选", "Optional"),
@@ -561,7 +640,13 @@ static EN: &[(&str, &str)] = &[
     ("复制路径", "Copy path"),
     ("复制链接", "Copy link"),
     ("外观与语言", "Appearance & language"),
+    ("多个镜像用逗号分隔", "Separate multiple images with commas"),
+    (
+        "多阶段构建目标阶段（可选）",
+        "Multi-stage build target stage (optional)",
+    ),
     ("大小", "Size"),
+    ("始终拉取最新基础镜像", "Always pull latest base image"),
     ("子网", "Subnet"),
     ("子网 SUBNET", "SUBNET"),
     ("字体", "Fonts"),
@@ -656,7 +741,16 @@ static EN: &[(&str, &str)] = &[
     ("容器配置安全评分", "Container configuration security score"),
     ("容器风险排行", "Container risk ranking"),
     ("容器：{}", "Containers: {}"),
+    (
+        "宿主机 .tar 文件路径，例如 /home/user/image.tar",
+        "Host .tar file path, for example /home/user/image.tar",
+    ),
+    (
+        "宿主机 .tar 路径，例如 /home/user/image.tar",
+        "Host .tar path, for example /home/user/image.tar",
+    ),
     ("宿主机上的 .tar 文件", ".tar file on the host"),
+    ("宿主机上的镜像归档", "Image archive on the host"),
     (
         "宿主机敏感路径 {} 以{}模式挂载进容器。",
         "Host sensitive path {} is mounted into the container in {} mode.",
@@ -665,6 +759,11 @@ static EN: &[(&str, &str)] = &[
         "宿主机路径，例如 /home/user/backup.tar",
         "Host path, for example /home/user/backup.tar",
     ),
+    (
+        "密码仅通过标准输入传给引擎，不会保存到配置",
+        "The password is passed to the engine via stdin and is not stored in config",
+    ),
+    ("密码或访问令牌", "Password or access token"),
     (
         "对无状态服务启用 --read-only，并为必要目录挂载 tmpfs 或数据卷。",
         "Enable --read-only for stateless services and mount tmpfs or volumes for required directories.",
@@ -712,6 +811,10 @@ static EN: &[(&str, &str)] = &[
         "Force-remove: {}{}. Unpersisted data will be lost; this cannot be undone.",
     ),
     (
+        "将本地镜像导出为 tar 归档文件",
+        "Export a local image as a tar archive",
+    ),
+    (
         "将永久清理：{}。未使用的数据一旦删除无法恢复，请确认没有仍需保留的内容。",
         "Permanently clean up: {}. Unused data cannot be recovered once deleted; make sure nothing still needs it.",
     ),
@@ -735,6 +838,7 @@ static EN: &[(&str, &str)] = &[
     ("工作区", "Workspace"),
     ("工作台", "Dashboard"),
     ("工作目录", "Working dir"),
+    ("已从 {} 加载镜像", "Loaded image from {}"),
     ("已保存启动模板", "Launch template saved"),
     ("已停止", "Stopped"),
     ("已停止容器", "Stopped containers"),
@@ -751,6 +855,7 @@ static EN: &[(&str, &str)] = &[
     ("已复制到剪贴板", "Copied to clipboard"),
     ("已复制命令", "Command copied"),
     ("已对 {} 个容器执行「{}」", "Containers processed: {} · {}"),
+    ("已导出 {} 个镜像到 {}", "Exported {} images to {}"),
     ("已强制终止", "Killed"),
     ("已恢复", "Resumed"),
     ("已扫描容器", "Scanned containers"),
@@ -773,12 +878,14 @@ static EN: &[(&str, &str)] = &[
         "Containers checked: {}; inspect failed: {}",
     ),
     ("已添加引擎连接", "Engine connection added"),
+    ("已登录仓库 {}", "Logged in to registry {}"),
     (
         "已自动清理 ANSI 转义序列 · 最多保留约 20 万字符",
         "ANSI escape sequences stripped automatically · keeps up to ~200k characters",
     ),
     ("已连接 · v{}", "Connected · v{}"),
     ("已连接容器", "Connected containers"),
+    ("已退出仓库 {}", "Logged out of registry {}"),
     ("已选 {} 项", "{} selected"),
     ("已选择 {} 个容器", "Selected: {}"),
     ("已重启", "Restarted"),
@@ -792,6 +899,8 @@ static EN: &[(&str, &str)] = &[
     ("应用栈", "Stacks"),
     ("开始安全巡检", "Start security audit"),
     ("开始拉取", "Start pull"),
+    ("开始推送", "Start push"),
+    ("开始构建", "Start build"),
     ("开始检查更新", "Start update check"),
     ("开始清理", "Start cleanup"),
     ("开始运行", "Started at"),
@@ -925,6 +1034,10 @@ static EN: &[(&str, &str)] = &[
         "把常用镜像、端口、环境变量与数据卷保存为模板，一键填入运行面板；模板随配置持久化保存",
         "Save common images, ports, environment variables, and volumes as templates and fill the run form with one click; templates persist with the config",
     ),
+    (
+        "把本地镜像推送到远程仓库",
+        "Push a local image to a remote registry",
+    ),
     ("拉取 {} 个镜像更新", "Pull image updates: {}"),
     (
         "拉取、标记、清理，并通过 Registry v2 摘要对比发现可更新镜像",
@@ -965,6 +1078,13 @@ static EN: &[(&str, &str)] = &[
         "接入本地或远程 Docker / Podman 引擎",
         "Connect to a local or remote Docker / Podman engine",
     ),
+    ("推送", "Push"),
+    (
+        "推送前请先登录目标仓库并确保标签与仓库路径一致；登录凭据由 docker / podman 自己保存。",
+        "Log in to the target registry before pushing and ensure the tag matches the repository path; credentials are stored by docker / podman itself.",
+    ),
+    ("推送镜像", "Push image"),
+    ("推送镜像 {}", "Push image {}"),
     ("提交为新镜像", "Commit as image"),
     (
         "提交前暂停容器（保证文件系统一致）",
@@ -1120,7 +1240,14 @@ static EN: &[(&str, &str)] = &[
         "Local image has no repo digest; it may be a local build",
     ),
     ("权限", "Privileges"),
+    ("构建上下文目录", "Build context directory"),
+    (
+        "构建上下文目录，例如 . 或 /home/user/app",
+        "Build context directory, for example . or /home/user/app",
+    ),
+    ("构建参数", "Build arguments"),
     ("构建缓存", "Build cache"),
+    ("构建镜像 {}", "Build image {}"),
     ("架构", "Architecture"),
     (
         "查看本次会话中的变更操作与结果",
@@ -1308,6 +1435,11 @@ static EN: &[(&str, &str)] = &[
         "Lifecycle management, live logs, and in-container terminal",
     ),
     ("用于区分多个引擎", "Used to tell multiple engines apart"),
+    ("用户名", "Username"),
+    (
+        "用户名会明文传输给仓库用于登录",
+        "The username is sent to the registry for login",
+    ),
     ("用此镜像运行容器", "Run container from this image"),
     (
         "由 Vibe Coding 而成（DeepSeek V4.1 Flash 1214 / OpenCode / HITL）",
@@ -1321,6 +1453,10 @@ static EN: &[(&str, &str)] = &[
         "Leave empty to not join a Pod (Podman only)",
     ),
     (
+        "留空使用上下文目录下的 Dockerfile",
+        "Leave empty to use Dockerfile in the context directory",
+    ),
+    (
         "留空使用镜像默认命令，例如 nginx -g 'daemon off;'",
         "Leave empty for the image default, e.g. nginx -g 'daemon off;'",
     ),
@@ -1328,10 +1464,23 @@ static EN: &[(&str, &str)] = &[
     ("留空使用默认命令", "Leave empty for the default command"),
     ("留空使用默认网络", "Leave empty for the default network"),
     ("留空自动生成", "Leave empty to auto-generate"),
+    (
+        "留空表示默认 Docker Hub",
+        "Leave empty for default Docker Hub",
+    ),
+    ("登录仓库", "Log in to registry"),
+    ("登录仓库 {}", "Log in to registry {}"),
+    (
+        "登录或退出 Docker / Podman 镜像仓库",
+        "Log in to or out of Docker / Podman registries",
+    ),
+    ("登录镜像仓库", "Log in to registry"),
     ("监听中", "Listening"),
     ("目标容器", "Target container"),
     ("目标网络", "Network"),
     ("目标镜像", "Image"),
+    ("目标镜像引用", "Target image reference"),
+    ("目标阶段", "Target stage"),
     (
         "确定要删除数据卷「{}」吗？卷内的持久化数据将被永久删除，且无法恢复。",
         "Remove volume \"{}\"? Persistent data inside it will be permanently deleted and cannot be recovered.",
@@ -1414,6 +1563,10 @@ static EN: &[(&str, &str)] = &[
     ("筛选出 {} 个", "{} filtered"),
     ("简体中文", "Simplified Chinese"),
     ("管理", "Manage"),
+    (
+        "管理 docker / podman 的仓库登录凭据",
+        "Manage docker / podman registry credentials",
+    ),
     ("管理引擎连接…", "Manage engine connections…"),
     ("系统信息", "System info"),
     ("约 {}", "~{}"),
@@ -1498,6 +1651,17 @@ static EN: &[(&str, &str)] = &[
         "Switch to a Podman connection before creating a Pod",
     ),
     ("请填写 Pod 名称", "Enter a Pod name"),
+    ("请填写 tar 文件路径", "Enter a tar file path"),
+    (
+        "请填写仓库密码或访问令牌",
+        "Enter the registry password or access token",
+    ),
+    ("请填写仓库用户名", "Enter the registry username"),
+    (
+        "请填写保存 tar 的宿主机路径",
+        "Enter a host path for the tar archive",
+    ),
+    ("请填写保存路径", "Enter a save path"),
     (
         "请填写导出的宿主机文件路径",
         "Enter a host file path for the export",
@@ -1509,12 +1673,23 @@ static EN: &[(&str, &str)] = &[
         "请填写新镜像名称，例如 myapp:snapshot",
         "Enter a new image name, for example myapp:snapshot",
     ),
+    ("请填写构建上下文目录", "Enter a build context directory"),
     ("请填写网络名称", "Enter a network name"),
+    (
+        "请填写要加载的 tar 文件路径",
+        "Enter the tar file path to load",
+    ),
+    (
+        "请填写要推送的镜像引用",
+        "Enter the image reference to push",
+    ),
     ("请填写镜像名称", "Enter an image name"),
     (
         "请填写镜像名称，例如 nginx:alpine",
         "Enter an image name, e.g. nginx:alpine",
     ),
+    ("请填写镜像引用", "Enter an image reference"),
+    ("请填写镜像标签", "Enter an image tag"),
     (
         "请确认是否继续执行该操作",
         "Please confirm whether to continue",
@@ -1522,6 +1697,10 @@ static EN: &[(&str, &str)] = &[
     (
         "请至少勾选一项要清理的资源",
         "Select at least one resource type to clean up",
+    ),
+    (
+        "请至少填写一个镜像引用",
+        "Enter at least one image reference",
     ),
     ("请输入新的容器名称", "Enter a new container name"),
     ("请输入新的镜像标签", "Enter a new image tag"),
@@ -1635,8 +1814,12 @@ static EN: &[(&str, &str)] = &[
         "连接超时，当前网络无法访问该镜像仓库",
         "Connection timed out; the current network cannot reach this registry",
     ),
+    ("退出仓库 {}", "Log out of registry {}"),
     ("退出后自动删除", "Auto-remove on exit"),
+    ("退出登录", "Log out"),
+    ("退出登录模式", "Logout mode"),
     ("退出码", "Exit code"),
+    ("退出镜像仓库", "Log out of registry"),
     (
         "适合查看文件、环境变量、网络与进程信息。需要交互式 shell 时，复制上方 exec 命令在本机终端运行。",
         "Good for reading files, environment variables, network, and process info. For an interactive shell, copy the exec command above and run it in a local terminal.",
@@ -1660,6 +1843,10 @@ static EN: &[(&str, &str)] = &[
     (
         "通过 {} CLI 读取容器、镜像、数据卷与实时资源统计",
         "Reading containers, images, volumes, and live stats via the {} CLI",
+    ),
+    (
+        "通过标准输入传递，仅由引擎保存",
+        "Passed via stdin and stored only by the engine",
     ),
     (
         "遵循最小权限原则，仅保留容器实际需要的 capability，并考虑使用 --cap-drop=ALL。",
@@ -1702,15 +1889,25 @@ static EN: &[(&str, &str)] = &[
         "Image `{}` is not pinned to a specific version or digest; rebuilding may introduce incompatible changes.",
     ),
     ("镜像与更新雷达", "Images and update radar"),
+    ("镜像仓库登录", "Registry login"),
     ("镜像已删除", "Image removed"),
+    ("镜像已推送 {}", "Image pushed {}"),
+    ("镜像已推送 {}\n{}", "Image pushed {}\n{}"),
     (
         "镜像已更新，重新创建容器后生效",
         "Image updated; recreate containers to apply",
     ),
     ("镜像引用", "Image reference"),
+    (
+        "镜像引用，多个用逗号分隔",
+        "Image references, comma separated",
+    ),
     ("镜像更新", "Image updates"),
     ("镜像更新检查完成", "Image update check completed"),
     ("镜像更新雷达", "Image update radar"),
+    ("镜像构建完成：{}", "Image build complete: {}"),
+    ("镜像构建完成：{}\n{}", "Image build complete: {}\n{}"),
+    ("镜像标签", "Image tags"),
     ("镜像详情", "Image details"),
     ("镜像：{}", "Images: {}"),
     (
@@ -1740,6 +1937,7 @@ static EN: &[(&str, &str)] = &[
     ("高风险", "High risk"),
     ("默认", "Default"),
     ("默认 local", "Defaults to local"),
+    ("默认仓库", "Default registry"),
     (
         "默认只勾选安全项；涉及数据删除的选项默认关闭，执行前还会二次确认",
         "Only safe items are selected by default; destructive options are off and require confirmation",

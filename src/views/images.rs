@@ -128,9 +128,30 @@ impl Whaler {
             .items_center()
             .justify_between()
             .gap(px(12.))
+            .flex_wrap()
             .w_full()
             .child(chips)
-            .child(self.render_search_box(cx));
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .child(
+                        btn_secondary_sm("images-build", Some("package"), t("构建镜像")).on_click(
+                            cx.listener(|this, _, _, cx| this.open_build_image_modal(None, cx)),
+                        ),
+                    )
+                    .child(
+                        btn_secondary_sm("images-load", Some("upload"), t("加载 tar"))
+                            .on_click(cx.listener(|this, _, _, cx| this.open_load_image_modal(cx))),
+                    )
+                    .child(
+                        btn_secondary_sm("images-registry", Some("lock"), t("仓库登录")).on_click(
+                            cx.listener(|this, _, _, cx| this.open_registry_auth_modal(cx)),
+                        ),
+                    )
+                    .child(self.render_search_box(cx)),
+            );
 
         // Update radar banner
         let total_checked = self.updates.len();

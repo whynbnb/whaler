@@ -3,6 +3,7 @@ use crate::i18n::t;
 use crate::tf;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::process::{Command, Stdio};
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -51,6 +52,73 @@ pub fn run_raw(profile: &Profile, args: &[String]) -> Result<String, String> {
             msg
         })
     }
+}
+
+/// Run a command, optionally feeding `stdin_text`, and capture both stdout and
+/// stderr (some engine commands such as `build`/`push` write progress to stderr).
+fn run_combined(
+    profile: &Profile,
+    args: &[String],
+    stdin_text: Option<&str>,
+) -> Result<String, String> {
+    let mut cmd = base_command(profile);
+    cmd.args(args).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if stdin_text.is_some() {
+        cmd.stdin(Stdio::piped());
+    } else {
+        cmd.stdin(Stdio::null());
+    }
+    let mut child = cmd.spawn().map_err(|e| {
+        tf!(
+            "无法执行 `{}`：{}。请确认已安装并在 PATH 中，或在「设置」中修改引擎路径。",
+            profile.binary,
+            e
+        )
+    })?;
+    if let Some(input) = stdin_text {
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(input.as_bytes());
+            let _ = stdin.write_all(b"\n");
+        }
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|e| tf!("等待命令结束失败：{}", e))?;
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    if output.status.success() {
+        if stdout.is_empty() {
+            Ok(stderr)
+        } else if stderr.is_empty() {
+            Ok(stdout)
+        } else {
+            Ok(format!("{stdout}\n{stderr}"))
+        }
+    } else {
+        let msg = if !stderr.is_empty() { stderr } else { stdout };
+        Err(if msg.is_empty() {
+            tf!(
+                "命令执行失败（退出码 {}）",
+                format!("{:?}", output.status.code())
+            )
+        } else {
+            msg
+        })
+    }
+}
+
+fn output_tail(text: &str, max_lines: usize) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(|l| l.trim_end())
+        .filter(|l| !l.trim().is_empty())
+        .collect();
+    let start = lines.len().saturating_sub(max_lines);
+    lines[start..]
+        .iter()
+        .map(|l| strip_ansi(l))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn s(v: impl Into<String>) -> String {
@@ -1382,6 +1450,163 @@ pub fn remove_image(profile: &Profile, target: &str, force: bool) -> Result<Stri
 pub fn tag_image(profile: &Profile, source: &str, new_ref: &str) -> Result<String, String> {
     run_owned(profile, vec![s("tag"), arg(source), arg(new_ref.trim())])?;
     Ok(tf!("已标记为 {}", new_ref))
+}
+
+/// Build an image from a Dockerfile/Containerfile using the engine CLI.
+pub fn build_image(
+    profile: &Profile,
+    context: &str,
+    dockerfile: &str,
+    tags: &[String],
+    build_args: &[String],
+    no_cache: bool,
+    pull: bool,
+    target: &str,
+) -> Result<String, String> {
+    let context = context.trim();
+    if context.is_empty() {
+        return Err(t("请填写构建上下文目录").into());
+    }
+    let tags: Vec<&str> = tags
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if tags.is_empty() {
+        return Err(t("请至少填写一个镜像标签，例如 myapp:latest").into());
+    }
+    let mut args = vec![s("build")];
+    for tag in &tags {
+        args.push(s("-t"));
+        args.push(arg(tag));
+    }
+    let dockerfile = dockerfile.trim();
+    if !dockerfile.is_empty() {
+        args.push(s("-f"));
+        args.push(arg(dockerfile));
+    }
+    for pair in build_args
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
+        args.push(s("--build-arg"));
+        args.push(arg(pair));
+    }
+    let target = target.trim();
+    if !target.is_empty() {
+        args.push(s("--target"));
+        args.push(arg(target));
+    }
+    if no_cache {
+        args.push(s("--no-cache"));
+    }
+    if pull {
+        args.push(s("--pull"));
+    }
+    args.push(arg(context));
+    let out = run_combined(profile, &args, None)?;
+    let tail = output_tail(&out, 5);
+    if tail.is_empty() {
+        Ok(tf!("镜像构建完成：{}", tags.join(", ")))
+    } else {
+        Ok(tf!("镜像构建完成：{}\n{}", tags.join(", "), tail))
+    }
+}
+
+pub fn push_image(profile: &Profile, reference: &str) -> Result<String, String> {
+    let reference = reference.trim();
+    if reference.is_empty() {
+        return Err(t("请填写要推送的镜像引用").into());
+    }
+    let out = run_combined(profile, &[s("push"), arg(reference)], None)?;
+    let tail = output_tail(&out, 3);
+    if tail.is_empty() {
+        Ok(tf!("镜像已推送 {}", reference))
+    } else {
+        Ok(tf!("镜像已推送 {}\n{}", reference, tail))
+    }
+}
+
+pub fn save_image(profile: &Profile, references: &[String], path: &str) -> Result<String, String> {
+    let path = path.trim();
+    if path.is_empty() {
+        return Err(t("请填写保存 tar 的宿主机路径").into());
+    }
+    let refs: Vec<&str> = references
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if refs.is_empty() {
+        return Err(t("请至少填写一个镜像引用").into());
+    }
+    let mut args = vec![s("save"), s("-o"), arg(path)];
+    if refs.len() > 1 && profile.kind == EngineKind::Podman {
+        args.push(s("-m"));
+    }
+    for r in &refs {
+        args.push(arg(r));
+    }
+    run_owned(profile, args)?;
+    Ok(tf!("已导出 {} 个镜像到 {}", refs.len(), path))
+}
+
+pub fn load_image(profile: &Profile, path: &str) -> Result<String, String> {
+    let path = path.trim();
+    if path.is_empty() {
+        return Err(t("请填写要加载的 tar 文件路径").into());
+    }
+    let out = run_combined(profile, &[s("load"), s("-i"), arg(path)], None)?;
+    let tail = output_tail(&out, 3);
+    if tail.is_empty() {
+        Ok(tf!("已从 {} 加载镜像", path))
+    } else {
+        Ok(tail)
+    }
+}
+
+/// Log in to a container registry. The password is passed via stdin, never argv.
+pub fn registry_login(
+    profile: &Profile,
+    server: &str,
+    username: &str,
+    password: &str,
+) -> Result<String, String> {
+    let username = username.trim();
+    if username.is_empty() {
+        return Err(t("请填写仓库用户名").into());
+    }
+    if password.is_empty() {
+        return Err(t("请填写仓库密码或访问令牌").into());
+    }
+    let mut args = vec![s("login"), s("-u"), arg(username), s("--password-stdin")];
+    let server = server.trim();
+    if !server.is_empty() {
+        args.push(arg(server));
+    }
+    run_combined(profile, &args, Some(password))?;
+    let label = if server.is_empty() {
+        t("默认仓库").to_string()
+    } else {
+        server.to_string()
+    };
+    Ok(tf!("已登录仓库 {}", label))
+}
+
+pub fn registry_logout(profile: &Profile, server: &str) -> Result<String, String> {
+    let server = server.trim();
+    let mut args = vec![s("logout")];
+    if !server.is_empty() {
+        args.push(arg(server));
+    }
+    run_owned(profile, args)?;
+    let label = if server.is_empty() {
+        t("默认仓库").to_string()
+    } else {
+        server.to_string()
+    };
+    Ok(tf!("已退出仓库 {}", label))
 }
 
 fn summarize_lines(text: &str, max: usize) -> String {
