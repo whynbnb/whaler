@@ -889,6 +889,42 @@ impl Whaler {
         cx.notify();
     }
 
+    pub(crate) fn open_volume_backup_modal(
+        &mut self,
+        volume: String,
+        restore: bool,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin_modal();
+        let suggestion = format!(
+            "/tmp/{}.tar.gz",
+            volume
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() || "-_.".contains(c) {
+                    c
+                } else {
+                    '_'
+                })
+                .collect::<String>()
+        );
+        let path = self.make_input(
+            cx,
+            t("宿主机绝对路径，例如 /home/user/volume.tar.gz"),
+            if restore { "" } else { &suggestion },
+            true,
+        );
+        let helper = self.make_input(cx, t("辅助镜像，默认 alpine:latest"), "alpine:latest", true);
+        self.modal = Modal::VolumeBackup(VolumeBackupModal {
+            volume,
+            path: path.clone(),
+            helper: helper.clone(),
+            restore,
+        });
+        self.track_modal_inputs(cx, &[path.clone(), helper]);
+        self.focus_input(&path, cx);
+        cx.notify();
+    }
+
     pub(crate) fn open_new_stack_modal(&mut self, cx: &mut Context<Self>) {
         const DEFAULT_YAML: &str = "services:\n  web:\n    image: nginx:alpine\n    ports:\n      - \"8080:80\"\n    restart: unless-stopped\n";
         self.open_stack_deploy_modal(None, DEFAULT_YAML, None, false, cx);
@@ -1540,6 +1576,35 @@ impl Whaler {
                         engine::registry_login(p, &server, &username, &password)
                     });
                 }
+            }
+            Modal::VolumeBackup(m) => {
+                let path = m.path.read(cx).value().trim().to_string();
+                if path.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写归档文件路径"),
+                        t("例如 /home/user/volume.tar.gz"),
+                        cx,
+                    );
+                    self.focus_input(&m.path, cx);
+                    return;
+                }
+                let helper = m.helper.read(cx).value().trim().to_string();
+                let volume = m.volume;
+                let restore = m.restore;
+                self.close_modal(cx);
+                let title = if restore {
+                    tf!("恢复数据卷 {}", volume)
+                } else {
+                    tf!("备份数据卷 {}", volume)
+                };
+                self.run_task(title, cx, move |p| {
+                    if restore {
+                        engine::restore_volume(p, &volume, &path, &helper)
+                    } else {
+                        engine::backup_volume(p, &volume, &path, &helper)
+                    }
+                });
             }
             Modal::StackDeploy(m) => {
                 let yaml = m.yaml.read(cx).value();

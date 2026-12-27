@@ -384,6 +384,10 @@ static EN: &[(&str, &str)] = &[
         "例如 /home/user/image.tar",
         "for example /home/user/image.tar",
     ),
+    (
+        "例如 /home/user/volume.tar.gz",
+        "for example /home/user/volume.tar.gz",
+    ),
     ("例如 app-data", "e.g. app-data"),
     ("例如 media-pod", "e.g. media-pod"),
     ("例如 myapp:backup", "for example myapp:backup"),
@@ -672,6 +676,14 @@ static EN: &[(&str, &str)] = &[
     ),
     ("基本信息", "Basic info"),
     ("基础设施容器", "Infra container"),
+    ("备份", "Backup"),
+    (
+        "备份会以只读方式挂载数据卷，并启动一个临时辅助容器把卷内容打包到宿主机绝对路径；本地不存在辅助镜像时会自动拉取。",
+        "Backup mounts the volume read-only and runs a temporary helper container to archive its contents to an absolute host path. A missing helper image is pulled automatically.",
+    ),
+    ("备份归档路径", "Backup archive path"),
+    ("备份数据卷", "Back up volume"),
+    ("备份数据卷 {}", "Back up volume {}"),
     ("复制 ID", "Copy ID"),
     ("复制 JSON", "Copy JSON"),
     ("复制 exec 命令", "Copy exec command"),
@@ -802,6 +814,14 @@ static EN: &[(&str, &str)] = &[
         "Host sensitive path {} is mounted into the container in {} mode.",
     ),
     (
+        "宿主机的绝对路径 · .tar.gz",
+        "Absolute path on the host · .tar.gz",
+    ),
+    (
+        "宿主机绝对路径，例如 /home/user/volume.tar.gz",
+        "Absolute host path, for example /home/user/volume.tar.gz",
+    ),
+    (
         "宿主机路径，例如 /home/user/backup.tar",
         "Host path, for example /home/user/backup.tar",
     ),
@@ -890,6 +910,11 @@ static EN: &[(&str, &str)] = &[
     ("工作目录", "Working dir"),
     ("工具", "Tools"),
     ("已从 {} 加载镜像", "Loaded image from {}"),
+    ("已从 {} 恢复数据卷 {}", "Restored volume {} from {}"),
+    (
+        "已从 {} 恢复数据卷 {}\n{}",
+        "Restored volume {} from {}\n{}",
+    ),
     (
         "已从网络 {} 断开容器 {}",
         "Disconnected container {} from network {}",
@@ -907,6 +932,8 @@ static EN: &[(&str, &str)] = &[
     ("已发布", "Published"),
     ("已启动", "Started"),
     ("已启用", "Enabled"),
+    ("已备份数据卷 {} 到 {}", "Backed up volume {} to {}"),
+    ("已备份数据卷 {} 到 {}\n{}", "Backed up volume {} to {}\n{}"),
     ("已复制到剪贴板", "Copied to clipboard"),
     ("已复制命令", "Command copied"),
     ("已对 {} 个容器执行「{}」", "Containers processed: {} · {}"),
@@ -979,7 +1006,9 @@ static EN: &[(&str, &str)] = &[
     ("应用栈名称无效", "Invalid stack name"),
     ("应用模板", "App templates"),
     ("开发", "Development"),
+    ("开始备份", "Start backup"),
     ("开始安全巡检", "Start security audit"),
+    ("开始恢复", "Start restore"),
     ("开始拉取", "Start pull"),
     ("开始推送", "Start push"),
     ("开始构建", "Start build"),
@@ -1020,6 +1049,8 @@ static EN: &[(&str, &str)] = &[
         "Engine connections, appearance, language, auto-refresh interval, and launch templates are stored in this JSON file. Whaler never uploads container data or credentials. Container operations run through the local Docker / Podman CLI with your user permissions.",
     ),
     ("强制终止", "Kill"),
+    ("归档文件路径", "Archive file path"),
+    ("归档路径缺少文件名", "Archive path is missing a file name"),
     (
         "当前会话中的变更操作与执行结果",
         "Mutating operations and results from this session",
@@ -1041,6 +1072,10 @@ static EN: &[(&str, &str)] = &[
     (
         "当前没有容器可连接到该网络",
         "No containers available to connect to this network",
+    ),
+    (
+        "当前没有容器挂载此数据卷",
+        "No containers currently mount this volume",
     ),
     (
         "当前没有容器连接到此网络",
@@ -1072,11 +1107,18 @@ static EN: &[(&str, &str)] = &[
     ("快速启动模板", "Launch templates"),
     ("总体良好", "Good"),
     ("恢复", "Resume"),
+    (
+        "恢复会启动一个挂载该数据卷的临时容器，把归档内容解压到卷根目录，同名文件会被覆盖；建议先停止使用该数据卷的容器，并在恢复前做好备份。",
+        "Restore starts a temporary container mounting this volume and extracts the archive into the volume root, overwriting files with the same name. Stop containers using the volume first and take a backup before restoring.",
+    ),
+    ("恢复备份", "Restore backup"),
     ("恢复实时", "Resume live"),
     (
         "恢复实时事件流后，会重新加载最近 2 小时的历史事件并持续监听",
         "Resuming the live stream reloads the last 2 hours of events and keeps listening",
     ),
+    ("恢复数据卷", "Restore volume"),
+    ("恢复数据卷 {}", "Restore volume {}"),
     ("恢复默认", "Reset defaults"),
     ("悬空镜像", "Dangling"),
     ("悬空镜像 vs 未使用镜像", "Dangling vs unused images"),
@@ -1154,6 +1196,7 @@ static EN: &[(&str, &str)] = &[
     ("挂载", "Mounts"),
     ("挂载了容器运行时套接字", "Container runtime socket mounted"),
     ("挂载了敏感路径 {}", "Sensitive path mounted: {}"),
+    ("挂载此数据卷的容器", "Containers using this volume"),
     ("挂载点", "Mount point"),
     (
         "按名称、镜像、端口或 ID 筛选…",
@@ -1542,6 +1585,10 @@ static EN: &[(&str, &str)] = &[
     ),
     ("用于区分多个引擎", "Used to tell multiple engines apart"),
     (
+        "用于执行 tar 的临时容器镜像",
+        "Temporary container image used to run tar",
+    ),
+    (
         "用作 Compose 项目名与容器分组标签",
         "Used as the Compose project name and container grouping label",
     ),
@@ -1588,6 +1635,7 @@ static EN: &[(&str, &str)] = &[
     ("登录镜像仓库", "Log in to registry"),
     ("监听中", "Listening"),
     ("目标容器", "Target container"),
+    ("目标数据卷", "Target volume"),
     ("目标网络", "Network"),
     ("目标镜像", "Image"),
     ("目标镜像引用", "Target image reference"),
@@ -1796,6 +1844,11 @@ static EN: &[(&str, &str)] = &[
     ),
     ("请填写导出路径", "Enter an export path"),
     ("请填写应用栈名称", "Enter a stack name"),
+    (
+        "请填写归档文件的宿主机绝对路径，例如 /home/user/volume.tar.gz",
+        "Enter an absolute host path for the archive, for example /home/user/volume.tar.gz",
+    ),
+    ("请填写归档文件路径", "Enter an archive file path"),
     ("请填写数据卷名称", "Enter a volume name"),
     ("请填写新镜像名称", "Enter a new image name"),
     (
@@ -1863,6 +1916,11 @@ static EN: &[(&str, &str)] = &[
     (
         "轻量 Web 服务器与反向代理，默认映射 8080 → 80",
         "Lightweight web server and reverse proxy, maps 8080 → 80 by default",
+    ),
+    ("辅助镜像", "Helper image"),
+    (
+        "辅助镜像，默认 alpine:latest",
+        "Helper image, defaults to alpine:latest",
     ),
     (
         "输入命令后回车执行，例如 uname -a",
@@ -1990,6 +2048,10 @@ static EN: &[(&str, &str)] = &[
     (
         "通过 {} CLI 读取容器、镜像、数据卷与实时资源统计",
         "Reading containers, images, volumes, and live stats via the {} CLI",
+    ),
+    (
+        "通过临时辅助容器把数据卷打包为 tar.gz 归档，或从归档恢复",
+        "Archive a volume into a tar.gz file via a temporary helper container, or restore from one",
     ),
     (
         "通过标准输入传递，仅由引擎保存",

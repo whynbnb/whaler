@@ -4,6 +4,7 @@ use crate::tf;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::Write;
+use std::path::Path;
 use std::process::{Command, Stdio};
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1738,6 +1739,111 @@ pub fn create_volume(
     args.push(arg(name.trim()));
     let out = run_owned(profile, args)?;
     Ok(tf!("已创建数据卷 {}", out.trim()))
+}
+
+fn split_host_archive(path: &str) -> Result<(String, String), String> {
+    let path = path.trim();
+    if path.is_empty() {
+        return Err(t("请填写归档文件的宿主机绝对路径，例如 /home/user/volume.tar.gz").into());
+    }
+    let p = Path::new(path);
+    if !p.is_absolute() {
+        return Err(t("请填写宿主机绝对路径，例如 /home/user/volume.tar.gz").into());
+    }
+    let file = p
+        .file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| t("归档路径缺少文件名").to_string())?
+        .to_string();
+    let dir = p
+        .parent()
+        .map(|d| d.to_string_lossy().to_string())
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| "/".into());
+    Ok((dir, file))
+}
+
+fn helper_image(image: &str) -> &str {
+    let image = image.trim();
+    if image.is_empty() {
+        "alpine:latest"
+    } else {
+        image
+    }
+}
+
+/// Back up a named volume into a host tar.gz archive using a disposable helper container.
+pub fn backup_volume(
+    profile: &Profile,
+    volume: &str,
+    archive_path: &str,
+    helper: &str,
+) -> Result<String, String> {
+    let (dir, file) = split_host_archive(archive_path)?;
+    let args = vec![
+        s("run"),
+        s("--rm"),
+        s("-v"),
+        s(format!("{}:/data:ro", volume.trim())),
+        s("-v"),
+        s(format!("{}:/backup", dir)),
+        arg(helper_image(helper)),
+        s("tar"),
+        s("czf"),
+        s(format!("/backup/{}", file)),
+        s("-C"),
+        s("/data"),
+        s("."),
+    ];
+    let out = run_combined(profile, &args, None)?;
+    let tail = output_tail(&out, 2);
+    if tail.is_empty() {
+        Ok(tf!("已备份数据卷 {} 到 {}", volume, archive_path.trim()))
+    } else {
+        Ok(tf!(
+            "已备份数据卷 {} 到 {}\n{}",
+            volume,
+            archive_path.trim(),
+            tail
+        ))
+    }
+}
+
+/// Restore a host tar.gz archive into a named volume, overwriting conflicting files.
+pub fn restore_volume(
+    profile: &Profile,
+    volume: &str,
+    archive_path: &str,
+    helper: &str,
+) -> Result<String, String> {
+    let (dir, file) = split_host_archive(archive_path)?;
+    let args = vec![
+        s("run"),
+        s("--rm"),
+        s("-v"),
+        s(format!("{}:/data", volume.trim())),
+        s("-v"),
+        s(format!("{}:/backup:ro", dir)),
+        arg(helper_image(helper)),
+        s("tar"),
+        s("xzf"),
+        s(format!("/backup/{}", file)),
+        s("-C"),
+        s("/data"),
+    ];
+    let out = run_combined(profile, &args, None)?;
+    let tail = output_tail(&out, 2);
+    if tail.is_empty() {
+        Ok(tf!("已从 {} 恢复数据卷 {}", archive_path.trim(), volume))
+    } else {
+        Ok(tf!(
+            "已从 {} 恢复数据卷 {}\n{}",
+            archive_path.trim(),
+            volume,
+            tail
+        ))
+    }
 }
 
 pub fn remove_volume(profile: &Profile, name: &str, force: bool) -> Result<String, String> {

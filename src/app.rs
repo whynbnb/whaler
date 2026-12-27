@@ -487,6 +487,14 @@ pub struct TagImageModal {
 }
 
 #[derive(Clone)]
+pub struct VolumeBackupModal {
+    pub volume: String,
+    pub path: Entity<TextInput>,
+    pub helper: Entity<TextInput>,
+    pub restore: bool,
+}
+
+#[derive(Clone)]
 pub struct StackDeployModal {
     pub project: Entity<TextInput>,
     pub yaml: Entity<TextInput>,
@@ -596,6 +604,7 @@ pub enum Modal {
     RegistryAuth(RegistryAuthModal),
     StackDeploy(StackDeployModal),
     Templates(TemplatesModal),
+    VolumeBackup(VolumeBackupModal),
     CommitContainer(CommitContainerModal),
     ExportContainer(ExportContainerModal),
     Confirm(ConfirmModal),

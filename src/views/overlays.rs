@@ -228,6 +228,7 @@ impl Whaler {
             Modal::RegistryAuth(m) => self.render_registry_auth_modal(m, cx),
             Modal::StackDeploy(m) => self.render_stack_deploy_modal(m, cx),
             Modal::Templates(_) => self.render_templates_modal(cx),
+            Modal::VolumeBackup(m) => self.render_volume_backup_modal(m, cx),
             Modal::CommitContainer(m) => self.render_commit_container_modal(m, cx),
             Modal::ExportContainer(m) => self.render_export_container_modal(m, cx),
             Modal::Confirm(m) => self.render_confirm_modal(m, cx),
@@ -1351,6 +1352,124 @@ impl Whaler {
             "tag",
             theme::cyan(),
             500.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_volume_backup_modal(
+        &self,
+        m: VolumeBackupModal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let restore = m.restore;
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .p(px(10.))
+                    .rounded(px(9.))
+                    .bg(theme::surface2())
+                    .text_size(px(11.5))
+                    .text_color(theme::muted())
+                    .child(icon("database").size(px(14.)).text_color(theme::faint()))
+                    .child(t("目标数据卷"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .font_family(theme::FONT_MONO)
+                            .text_color(theme::text())
+                            .child(m.volume.clone()),
+                    ),
+            )
+            .child(labeled_field(
+                if restore {
+                    t("归档文件路径")
+                } else {
+                    t("备份归档路径")
+                },
+                true,
+                Some(t("宿主机的绝对路径 · .tar.gz")),
+                input_box(&m.path, true, 38.),
+            ))
+            .child(labeled_field(
+                t("辅助镜像"),
+                false,
+                Some(t("用于执行 tar 的临时容器镜像")),
+                input_box(&m.helper, true, 38.),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .p(px(11.))
+                    .rounded(px(10.))
+                    .bg(if restore {
+                        theme::red_soft()
+                    } else {
+                        theme::purple_soft()
+                    })
+                    .text_color(if restore { theme::red() } else { theme::purple() })
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .child(
+                        icon(if restore { "triangle-alert" } else { "info" })
+                            .size(px(14.))
+                            .mt(px(2.))
+                            .text_color(if restore { theme::red() } else { theme::purple() }),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child(if restore {
+                                t(
+                                    "恢复会启动一个挂载该数据卷的临时容器，把归档内容解压到卷根目录，同名文件会被覆盖；建议先停止使用该数据卷的容器，并在恢复前做好备份。",
+                                )
+                            } else {
+                                t(
+                                    "备份会以只读方式挂载数据卷，并启动一个临时辅助容器把卷内容打包到宿主机绝对路径；本地不存在辅助镜像时会自动拉取。",
+                                )
+                            }),
+                    ),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "vol-backup-cancel",
+            "vol-backup-submit",
+            if restore {
+                t("开始恢复")
+            } else {
+                t("开始备份")
+            },
+            Some(if restore { "upload" } else { "download" }),
+            restore,
+            cx,
+        );
+        modal_shell(
+            if restore {
+                t("恢复数据卷")
+            } else {
+                t("备份数据卷")
+            },
+            t("通过临时辅助容器把数据卷打包为 tar.gz 归档，或从归档恢复"),
+            "database",
+            if restore {
+                theme::red()
+            } else {
+                theme::purple()
+            },
+            600.,
             body,
             footer,
             cx,
@@ -2512,14 +2631,110 @@ impl Whaler {
                 let vol = v.clone();
                 let name_for_del = vol.name.clone();
                 let mp = vol.mountpoint.clone();
+                let backup_name = vol.name.clone();
+                let restore_name = vol.name.clone();
+                let mut users: Vec<Container> = self
+                    .snapshot
+                    .containers
+                    .iter()
+                    .filter(|c| {
+                        c.mounts.iter().any(|m| {
+                            m == &vol.name
+                                || m.starts_with(&format!("{}:", vol.name))
+                                || m.starts_with(&format!("{} ", vol.name))
+                        })
+                    })
+                    .cloned()
+                    .collect();
+                users.sort_by(|a, b| a.name.cmp(&b.name));
+                let mut usage_rows = div().flex().flex_col().gap(px(4.));
+                if users.is_empty() {
+                    usage_rows = usage_rows.child(
+                        div()
+                            .text_size(px(12.))
+                            .text_color(theme::faint())
+                            .child(t("当前没有容器挂载此数据卷")),
+                    );
+                }
+                for (ui, c) in users.iter().enumerate() {
+                    let cid = c.id.clone();
+                    usage_rows = usage_rows.child(
+                        div()
+                            .id(format!("vol-user-{ui}"))
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .px(px(9.))
+                            .py(px(6.))
+                            .rounded(px(9.))
+                            .bg(theme::surface2().opacity(0.6))
+                            .cursor_pointer()
+                            .hover(|s| s.bg(theme::surface3()))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.drawer = None;
+                                this.open_container(cid.clone(), ContainerTab::Overview, cx);
+                            }))
+                            .child(dot(theme::state_color(&c.state), 6.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .truncate()
+                                    .text_size(px(12.))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme::text())
+                                    .child(c.name.clone()),
+                            )
+                            .child(state_pill(&c.state, c.state_label()))
+                            .child(
+                                icon("chevron-right")
+                                    .size(px(14.))
+                                    .text_color(theme::faint()),
+                            ),
+                    );
+                }
                 body = body
-                    .child(div().flex().items_center().gap(px(8.)).child(
-                        btn_secondary("drawer-vol-copy", Some("copy"), t("复制挂载点")).on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                this.copy_text(mp.clone(), t("挂载点"), cx)
-                            }),
-                        ),
-                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .flex_wrap()
+                            .child(
+                                btn_secondary("drawer-vol-copy", Some("copy"), t("复制挂载点"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.copy_text(mp.clone(), t("挂载点"), cx)
+                                    })),
+                            )
+                            .child(
+                                btn_secondary("drawer-vol-backup", Some("download"), t("备份"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.open_volume_backup_modal(
+                                            backup_name.clone(),
+                                            false,
+                                            cx,
+                                        );
+                                    })),
+                            )
+                            .child(
+                                btn_secondary("drawer-vol-restore", Some("upload"), t("恢复备份"))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.open_volume_backup_modal(
+                                            restore_name.clone(),
+                                            true,
+                                            cx,
+                                        );
+                                    })),
+                            ),
+                    )
+                    .child(
+                        card_pad()
+                            .flex()
+                            .flex_col()
+                            .gap(px(6.))
+                            .child(section_label(t("挂载此数据卷的容器")))
+                            .child(usage_rows),
+                    )
                     .child(info_card(
                         t("概要"),
                         vec![
