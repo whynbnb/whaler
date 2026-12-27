@@ -415,6 +415,10 @@ static EN: &[(&str, &str)] = &[
         "使用引擎 export 命令把容器文件系统导出为 tar 归档；挂载卷中的数据不包含在内。相对路径会相对于 Whaler 的当前工作目录。",
         "Uses the engine export command to write the container filesystem as a tar archive; mounted volume data is not included. Relative paths resolve against Whaler's working directory.",
     ),
+    (
+        "使用引擎 update 命令调整现有容器：留空的字段保持不变。降低内存限额可能受宿主机与内核配置限制，部分引擎可能需要重启容器后生效。",
+        "Uses the engine update command to adjust the existing container; empty fields stay unchanged. Lowering memory limits may be constrained by the host and kernel, and some engines may require a container restart to apply changes.",
+    ),
     ("使用模板", "Use template"),
     (
         "例如 . 或 /home/user/app",
@@ -436,6 +440,14 @@ static EN: &[(&str, &str)] = &[
     (
         "例如 /home/user/volume.tar.gz",
         "for example /home/user/volume.tar.gz",
+    ),
+    (
+        "例如 1.5（留空不修改）",
+        "for example 1.5 (leave empty to keep)",
+    ),
+    (
+        "例如 512m 或 2g（留空不修改）",
+        "for example 512m or 2g (leave empty to keep)",
     ),
     ("例如 app-data", "e.g. app-data"),
     ("例如 media-pod", "e.g. media-pod"),
@@ -476,6 +488,7 @@ static EN: &[(&str, &str)] = &[
     ("保存路径", "Save path"),
     ("保存镜像为 tar", "Save image as tar"),
     ("保存镜像到 {}", "Save images to {}"),
+    ("保持不变", "Keep unchanged"),
     ("偏好", "Preferences"),
     ("停止", "Stop"),
     ("停止全部", "Stop all"),
@@ -744,6 +757,10 @@ static EN: &[(&str, &str)] = &[
     ),
     ("基本信息", "Basic info"),
     ("基础设施容器", "Infra container"),
+    (
+        "填写内存、CPU 限制或选择新的重启策略",
+        "Enter memory, CPU limits, or choose a new restart policy",
+    ),
     ("备份", "Backup"),
     (
         "备份会以只读方式挂载数据卷，并启动一个临时辅助容器把卷内容打包到宿主机绝对路径；本地不存在辅助镜像时会自动拉取。",
@@ -1056,6 +1073,7 @@ static EN: &[(&str, &str)] = &[
     ("已操作", "Updated"),
     ("已是最新", "Up to date"),
     ("已暂停", "Paused"),
+    ("已更新容器 {}", "Updated container {}"),
     ("已标记为 {}", "Tagged as {}"),
     (
         "已检查 {} 个 · 最新 {} · 仅本地 {} · 检查失败 {} · {}",
@@ -1088,6 +1106,7 @@ static EN: &[(&str, &str)] = &[
         "Concurrently query standard Registry v2 APIs (Docker Hub, GHCR, Quay, private registries, etc.), handling anonymous Bearer auth and reading the latest digest.",
     ),
     ("应用图标与插画", "App icon and artwork"),
+    ("应用更新", "Apply update"),
     ("应用标识", "Application ID"),
     ("应用栈", "Stacks"),
     ("应用栈 {} 已停止并移除", "Stack {} stopped and removed"),
@@ -1204,6 +1223,10 @@ static EN: &[(&str, &str)] = &[
     (
         "当前连接「{}」是 {} 引擎。Docker 没有 Pod 概念；切换到 Podman 即可在这里创建、启停与管理 Pod。",
         "The current connection \"{}\" is a {} engine. Docker has no Pod concept; switch to Podman to create, start/stop, and manage Pods here.",
+    ),
+    (
+        "当前：内存 {} · CPU {} · 重启策略 {}",
+        "Current: memory {} · CPU {} · restart policy {}",
     ),
     ("待检查", "Not checked"),
     (
@@ -1452,6 +1475,11 @@ static EN: &[(&str, &str)] = &[
         "Changes apply immediately and are saved to the config file",
     ),
     ("更新中心", "Update center"),
+    ("更新容器 {} 资源", "Update container {} resources"),
+    (
+        "更新容器的内存、CPU 限额与重启策略",
+        "Update container memory, CPU limits, and restart policy",
+    ),
     ("更新应用栈配置", "Update stack config"),
     (
         "更新时写回原文件",
@@ -2019,6 +2047,7 @@ static EN: &[(&str, &str)] = &[
         "请确认是否继续执行该操作",
         "Please confirm whether to continue",
     ),
+    ("请至少修改一项", "Change at least one setting"),
     (
         "请至少勾选一项要清理的资源",
         "Select at least one resource type to clean up",
@@ -2026,6 +2055,10 @@ static EN: &[(&str, &str)] = &[
     (
         "请至少填写一个镜像引用",
         "Enter at least one image reference",
+    ),
+    (
+        "请至少填写一项要更新的资源或重启策略",
+        "Enter at least one resource limit or restart policy to update",
     ),
     (
         "请至少定义一个 services 服务",
@@ -2040,6 +2073,7 @@ static EN: &[(&str, &str)] = &[
     ("读取应用栈日志失败：{}", "Failed to read stack logs: {}"),
     ("读取日志失败：{}", "Failed to read logs: {}"),
     ("读取本地摘要", "Read local digests"),
+    ("调整容器资源", "Adjust container resources"),
     (
         "调整筛选条件或更换搜索关键字后重试",
         "Adjust filters or change the search query and try again",
@@ -2048,6 +2082,7 @@ static EN: &[(&str, &str)] = &[
         "调整自动同步频率并查看常用快捷键",
         "Adjust auto-sync frequency and review common shortcuts",
     ),
+    ("调整资源", "Adjust resources"),
     ("谨慎", "Caution"),
     ("资源清理", "Cleanup"),
     ("资源统计：{}", "Stats: {}"),

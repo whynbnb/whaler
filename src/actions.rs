@@ -1114,6 +1114,51 @@ impl Whaler {
         cx.notify();
     }
 
+    pub(crate) fn open_container_update_modal(
+        &mut self,
+        id: String,
+        name: String,
+        cx: &mut Context<Self>,
+    ) {
+        let current = self
+            .focus
+            .as_ref()
+            .and_then(|f| f.detail.as_ref())
+            .map(|d| {
+                let mem = if d.host.memory > 0 {
+                    crate::backend::models::format_bytes(d.host.memory as u64)
+                } else {
+                    t("不限").to_string()
+                };
+                let cpu = if d.host.nano_cpus > 0 {
+                    format!("{:.2} 核", d.host.nano_cpus as f64 / 1_000_000_000.0)
+                } else {
+                    t("不限").to_string()
+                };
+                let restart = if d.host.restart_policy.is_empty() {
+                    "no".to_string()
+                } else {
+                    d.host.restart_policy.clone()
+                };
+                tf!("当前：内存 {} · CPU {} · 重启策略 {}", mem, cpu, restart)
+            })
+            .unwrap_or_default();
+        self.begin_modal();
+        let memory = self.make_input(cx, t("例如 512m 或 2g（留空不修改）"), "", false);
+        let cpus = self.make_input(cx, t("例如 1.5（留空不修改）"), "", false);
+        self.modal = Modal::UpdateContainer(UpdateContainerModal {
+            id,
+            name,
+            current,
+            memory: memory.clone(),
+            cpus: cpus.clone(),
+            restart: String::new(),
+        });
+        self.track_modal_inputs(cx, &[memory.clone(), cpus]);
+        self.focus_input(&memory, cx);
+        cx.notify();
+    }
+
     pub(crate) fn open_image_search_modal(&mut self, prefill: &str, cx: &mut Context<Self>) {
         self.begin_modal();
         let query = self.make_input(
@@ -1685,6 +1730,28 @@ impl Whaler {
                         engine::registry_login(p, &server, &username, &password)
                     });
                 }
+            }
+            Modal::UpdateContainer(m) => {
+                let memory = m.memory.read(cx).value().trim().to_string();
+                let cpus = m.cpus.read(cx).value().trim().to_string();
+                let restart = m.restart.clone();
+                if memory.is_empty() && cpus.is_empty() && restart.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请至少修改一项"),
+                        t("填写内存、CPU 限制或选择新的重启策略"),
+                        cx,
+                    );
+                    self.focus_input(&m.memory, cx);
+                    return;
+                }
+                let id = m.id;
+                let name = m.name;
+                self.close_modal(cx);
+                let title = tf!("更新容器 {} 资源", name);
+                self.run_task(title, cx, move |p| {
+                    engine::update_container(p, &id, &memory, &cpus, &restart)
+                });
             }
             Modal::ImageSearch(_) => {
                 self.search_images(cx);

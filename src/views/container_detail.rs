@@ -194,6 +194,8 @@ impl Whaler {
         let name_pause = name.clone();
         let id_kill = cid.clone();
         let name_kill = name.clone();
+        let id_resources = cid.clone();
+        let name_resources = name.clone();
         let id_commit = cid.clone();
         let name_commit = name.clone();
         let image_commit = image.clone();
@@ -353,6 +355,17 @@ impl Whaler {
                 btn_ghost("detail-rename", Some("file-text"), t("重命名")).on_click(cx.listener(
                     move |this, _, _, cx| {
                         this.open_rename_modal(id_rename.clone(), name_rename.clone(), cx);
+                    },
+                )),
+            )
+            .child(
+                btn_ghost("detail-resources", Some("cpu"), t("调整资源")).on_click(cx.listener(
+                    move |this, _, _, cx| {
+                        this.open_container_update_modal(
+                            id_resources.clone(),
+                            name_resources.clone(),
+                            cx,
+                        );
                     },
                 )),
             )

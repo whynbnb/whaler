@@ -231,6 +231,7 @@ impl Whaler {
             Modal::VolumeBackup(m) => self.render_volume_backup_modal(m, cx),
             Modal::ContainerCopy(m) => self.render_container_copy_modal(m, cx),
             Modal::ImageSearch(m) => self.render_image_search_modal(m, cx),
+            Modal::UpdateContainer(m) => self.render_update_container_modal(m, cx),
             Modal::CommitContainer(m) => self.render_commit_container_modal(m, cx),
             Modal::ExportContainer(m) => self.render_export_container_modal(m, cx),
             Modal::Confirm(m) => self.render_confirm_modal(m, cx),
@@ -1355,6 +1356,170 @@ impl Whaler {
             theme::cyan(),
             500.,
             body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_update_container_modal(
+        &self,
+        m: UpdateContainerModal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let mut restart_row = div().flex().items_center().gap(px(7.)).flex_wrap();
+        let restart = m.restart.clone();
+        for (val, label) in [
+            ("", t("保持不变")),
+            ("no", "no"),
+            ("on-failure", "on-failure"),
+            ("always", "always"),
+            ("unless-stopped", "unless-stopped"),
+        ] {
+            let selected = restart == val;
+            let mut chip = div()
+                .id(format!(
+                    "update-restart-{}",
+                    if val.is_empty() { "keep" } else { val }
+                ))
+                .flex()
+                .items_center()
+                .h(px(30.))
+                .px(px(10.))
+                .rounded(px(8.))
+                .cursor_pointer()
+                .text_size(px(11.5))
+                .font_weight(FontWeight::MEDIUM)
+                .border_1();
+            if selected {
+                chip = chip
+                    .bg(theme::accent_soft())
+                    .text_color(theme::accent())
+                    .border_color(theme::accent().opacity(0.45));
+            } else {
+                chip = chip
+                    .bg(theme::surface2())
+                    .text_color(theme::muted())
+                    .border_color(theme::border())
+                    .hover(|s| s.border_color(theme::border_hi()).text_color(theme::text()));
+            }
+            let value = val.to_string();
+            chip = chip
+                .child(label)
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    if let Modal::UpdateContainer(m) = &mut this.modal {
+                        m.restart = value.clone();
+                        cx.notify();
+                    }
+                }));
+            restart_row = restart_row.child(chip);
+        }
+        let mut body = div().flex().flex_col().gap(px(12.)).w_full().child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .p(px(10.))
+                .rounded(px(9.))
+                .bg(theme::surface2())
+                .text_size(px(11.5))
+                .text_color(theme::muted())
+                .child(icon("container").size(px(14.)).text_color(theme::faint()))
+                .child(t("目标容器"))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .truncate()
+                        .font_family(theme::FONT_MONO)
+                        .text_color(theme::text())
+                        .child(m.name.clone()),
+                ),
+        );
+        if !m.current.is_empty() {
+            body = body.child(
+                div()
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::muted())
+                    .child(m.current.clone()),
+            );
+        }
+        body = body
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(12.))
+                    .w_full()
+                    .child(
+                        labeled_field(
+                            t("内存限制"),
+                            false,
+                            Some(t("--memory")),
+                            input_box(&m.memory, false, 38.),
+                        )
+                        .flex_1(),
+                    )
+                    .child(
+                        labeled_field(
+                            t("CPU 限制"),
+                            false,
+                            Some(t("--cpus")),
+                            input_box(&m.cpus, false, 38.),
+                        )
+                        .flex_1(),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(7.))
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::muted())
+                            .child(t("重启策略")),
+                    )
+                    .child(restart_row),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .p(px(11.))
+                    .rounded(px(10.))
+                    .bg(theme::blue_soft())
+                    .text_color(theme::blue())
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .child(icon("info").size(px(14.)).mt(px(2.)).text_color(theme::blue()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child(t(
+                                "使用引擎 update 命令调整现有容器：留空的字段保持不变。降低内存限额可能受宿主机与内核配置限制，部分引擎可能需要重启容器后生效。",
+                            )),
+                    ),
+            );
+        let footer = modal_footer(
+            "update-cancel",
+            "update-submit",
+            t("应用更新"),
+            Some("check"),
+            false,
+            cx,
+        );
+        modal_shell(
+            t("调整容器资源"),
+            t("更新容器的内存、CPU 限额与重启策略"),
+            "cpu",
+            theme::amber(),
+            560.,
+            body.into_any_element(),
             footer,
             cx,
         )

@@ -2250,6 +2250,43 @@ pub fn remove_container(profile: &Profile, id: &str, force: bool) -> Result<Stri
     Ok(t("容器已删除").into())
 }
 
+/// Update resource limits or restart policy on an existing container.
+pub fn update_container(
+    profile: &Profile,
+    id: &str,
+    memory: &str,
+    cpus: &str,
+    restart: &str,
+) -> Result<String, String> {
+    let memory = memory.trim();
+    let cpus = cpus.trim();
+    let restart = restart.trim();
+    if memory.is_empty() && cpus.is_empty() && restart.is_empty() {
+        return Err(t("请至少填写一项要更新的资源或重启策略").into());
+    }
+    let mut args = vec![s("update")];
+    if !memory.is_empty() {
+        args.push(s("--memory"));
+        args.push(arg(memory));
+    }
+    if !cpus.is_empty() {
+        args.push(s("--cpus"));
+        args.push(arg(cpus));
+    }
+    if !restart.is_empty() {
+        args.push(s("--restart"));
+        args.push(arg(restart));
+    }
+    args.push(arg(id));
+    let out = run_owned(profile, args)?;
+    let summary = first_line(&out);
+    if summary.is_empty() {
+        Ok(tf!("已更新容器 {}", id))
+    } else {
+        Ok(summary)
+    }
+}
+
 pub fn rename_container(profile: &Profile, id: &str, new_name: &str) -> Result<String, String> {
     run_owned(profile, vec![s("rename"), arg(id), arg(new_name.trim())])?;
     Ok(tf!("容器已重命名为 {}", new_name))
