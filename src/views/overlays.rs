@@ -2565,6 +2565,12 @@ impl Whaler {
                     "history",
                     theme::accent(),
                 ),
+                Drawer::StackLogs { name, .. } => (
+                    t("应用栈日志").into(),
+                    name.clone(),
+                    "scroll-text",
+                    theme::purple(),
+                ),
             };
 
         // body + footer per variant
@@ -3252,6 +3258,94 @@ impl Whaler {
                         )
                         .into_any_element(),
                 );
+            }
+            Drawer::StackLogs {
+                name,
+                logs,
+                loading,
+                error,
+                ..
+            } => {
+                let logs = logs.clone();
+                let loading = *loading;
+                let error = error.clone();
+                let name_copy = name.clone();
+                let logs_copy = logs.clone();
+                let mut actions = div().flex().items_center().gap(px(8.)).flex_wrap();
+                actions = actions.child(
+                    btn_secondary(
+                        "drawer-stack-logs-refresh",
+                        Some("rotate-cw"),
+                        t("刷新日志"),
+                    )
+                    .on_click(cx.listener(|this, _, _, cx| this.reload_stack_logs(cx))),
+                );
+                if !logs_copy.trim().is_empty() {
+                    actions = actions.child(
+                        btn_secondary("drawer-stack-logs-copy", Some("copy"), t("复制日志"))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.copy_text(logs_copy.clone(), t("应用栈日志"), cx);
+                            })),
+                    );
+                }
+                body = body.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .p(px(11.))
+                        .rounded(px(11.))
+                        .bg(theme::purple_soft())
+                        .child(icon("boxes").size(px(16.)).text_color(theme::purple()))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .child(
+                                    div()
+                                        .text_size(px(12.5))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme::text())
+                                        .truncate()
+                                        .child(name_copy),
+                                )
+                                .child(div().text_size(px(10.5)).text_color(theme::muted()).child(
+                                    t("Compose 日志 · 最近 300 行（回退模式为每容器 120 行）"),
+                                )),
+                        ),
+                );
+                body = body.child(actions);
+                if let Some(err) = error {
+                    body = body.child(error_box(&err));
+                }
+                if loading && logs.trim().is_empty() {
+                    body = body.child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .py(px(24.))
+                            .text_size(px(12.5))
+                            .text_color(theme::muted())
+                            .child(
+                                icon("loader-circle")
+                                    .size(px(16.))
+                                    .text_color(theme::accent()),
+                            )
+                            .child(t("正在读取应用栈日志…")),
+                    );
+                } else if logs.trim().is_empty() {
+                    body = body.child(empty_state(
+                        "scroll-text",
+                        theme::faint(),
+                        t("暂无日志输出"),
+                        t("容器启动并产生输出后，这里会显示最近的日志"),
+                    ));
+                } else {
+                    body = body.child(code_block(logs, 11.0));
+                }
             }
             Drawer::Activity => {
                 if self.activity.is_empty() {

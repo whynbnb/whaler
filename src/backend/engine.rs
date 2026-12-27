@@ -2462,6 +2462,51 @@ pub fn compose_up(profile: &Profile, project: &str, file: &str) -> Result<String
     }
 }
 
+/// Read recent logs for a Compose stack, falling back to per-container logs when
+/// no Compose file is available.
+pub fn stack_logs(
+    profile: &Profile,
+    project: &str,
+    file: Option<&str>,
+    containers: &[(String, String)],
+) -> Result<String, String> {
+    if let Some(file) = file.filter(|f| !f.trim().is_empty()) {
+        let args = compose_args(project, file, &["logs", "--no-color", "--tail", "300"]);
+        let out = run_combined(profile, &args, None)?;
+        return Ok(strip_ansi(&out));
+    }
+    if containers.is_empty() {
+        return Err(t("该应用栈没有可读取日志的容器").into());
+    }
+    let mut out = vec![];
+    let mut errors = vec![];
+    for (id, name) in containers {
+        match container_logs(profile, id, 120) {
+            Ok(logs) => {
+                let label = if name.is_empty() {
+                    short_id(id)
+                } else {
+                    name.clone()
+                };
+                out.push(format!("==> {} <==\n{}", label, logs.trim_end()));
+            }
+            Err(e) => errors.push(format!("{}: {}", name, first_line(&e))),
+        }
+    }
+    if out.is_empty() {
+        Err(tf!("读取应用栈日志失败：{}", errors.join(t("；"))))
+    } else if errors.is_empty() {
+        Ok(out.join("\n\n"))
+    } else {
+        out.push(format!(
+            "{}: {}",
+            t("部分容器读取失败"),
+            errors.join(t("；"))
+        ));
+        Ok(out.join("\n\n"))
+    }
+}
+
 /// Stop and remove all containers and networks belonging to a Compose stack.
 pub fn compose_down(profile: &Profile, project: &str, file: &str) -> Result<String, String> {
     let args = compose_args(project, file, &["down", "--remove-orphans"]);

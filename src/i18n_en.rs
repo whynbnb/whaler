@@ -29,6 +29,10 @@ static EN: &[(&str, &str)] = &[
         "Compose stacks, Podman pods, volumes, networks, and a disk-usage cleanup center",
     ),
     (
+        "Compose 日志 · 最近 300 行（回退模式为每容器 120 行）",
+        "Compose logs · last 300 lines (fallback mode: 120 lines per container)",
+    ),
+    (
         "Docker / Podman 双引擎桌面容器工作台",
         "Dual-engine Docker / Podman desktop container cockpit",
     ),
@@ -573,6 +577,7 @@ static EN: &[(&str, &str)] = &[
     ("刷新与快捷键", "Refresh & shortcuts"),
     ("刷新列表", "Refresh listing"),
     ("刷新当前引擎", "Refresh current engine"),
+    ("刷新日志", "Refresh logs"),
     ("刷新详情失败：{}", "Failed to refresh details: {}"),
     ("加入 Pod", "Join Pod"),
     ("加固", "Hardening"),
@@ -781,6 +786,10 @@ static EN: &[(&str, &str)] = &[
         "The container may not have produced output yet, or the logs were rotated by the engine",
     ),
     ("容器名称", "Container name"),
+    (
+        "容器启动并产生输出后，这里会显示最近的日志",
+        "Recent logs will appear here once containers start producing output",
+    ),
     ("容器已{}", "Container {}"),
     ("容器已创建", "Container created"),
     ("容器已创建 · ID {}", "Container created · ID {}"),
@@ -1047,6 +1056,7 @@ static EN: &[(&str, &str)] = &[
         "Stack name may only contain letters, digits, hyphens, and underscores, and must start with a letter or digit",
     ),
     ("应用栈名称无效", "Invalid stack name"),
+    ("应用栈日志", "Stack logs"),
     ("应用模板", "App templates"),
     ("开发", "Development"),
     ("开始上传", "Start upload"),
@@ -1369,7 +1379,7 @@ static EN: &[(&str, &str)] = &[
     ("暂停跟随", "Pause follow"),
     ("暂无", "N/A"),
     ("暂无数据", "No data"),
-    ("暂无日志输出", "No log output"),
+    ("暂无日志输出", "No log output yet"),
     (
         "暂无运行中容器的资源数据",
         "No resource data from running containers",
@@ -1445,6 +1455,7 @@ static EN: &[(&str, &str)] = &[
     ("构建缓存", "Build cache"),
     ("构建镜像 {}", "Build image {}"),
     ("架构", "Architecture"),
+    ("查看日志", "View logs"),
     (
         "查看本次会话中的变更操作与结果",
         "Review mutating operations and results from this session",
@@ -1508,6 +1519,7 @@ static EN: &[(&str, &str)] = &[
         "正在读取容器配置与挂载信息…",
         "Reading container config and mounts…",
     ),
+    ("正在读取应用栈日志…", "Loading stack logs…"),
     ("正在读取目录列表…", "Loading directory listing…"),
     ("正在读取镜像详细信息…", "Reading image details…"),
     ("正在连接 {}…", "Connecting to {}…"),
@@ -1864,6 +1876,10 @@ static EN: &[(&str, &str)] = &[
         "Try keywords like \"containers\", \"images\", \"cleanup\", or \"settings\"",
     ),
     (
+        "该应用栈没有可读取日志的容器",
+        "This stack has no containers to read logs from",
+    ),
+    (
         "请先勾选要删除的容器",
         "Select the containers to remove first",
     ),
@@ -1948,6 +1964,7 @@ static EN: &[(&str, &str)] = &[
     ("请输入新的镜像标签", "Enter a new image tag"),
     ("请输入要执行的命令", "Enter a command to run"),
     ("请输入镜像名称", "Enter an image name"),
+    ("读取应用栈日志失败：{}", "Failed to read stack logs: {}"),
     ("读取日志失败：{}", "Failed to read logs: {}"),
     ("读取本地摘要", "Read local digests"),
     (
@@ -2125,6 +2142,7 @@ static EN: &[(&str, &str)] = &[
         "遵循最小权限原则，仅保留容器实际需要的 capability，并考虑使用 --cap-drop=ALL。",
         "Follow least privilege: keep only capabilities the container needs and consider --cap-drop=ALL.",
     ),
+    ("部分容器读取失败", "Some containers failed to load"),
     ("部分运行", "Partially running"),
     (
         "部署会执行 compose up -d --remove-orphans：已有同名服务在配置变化时会被重建，配置中已删除的孤儿容器会被移除。命名数据卷默认保留。",

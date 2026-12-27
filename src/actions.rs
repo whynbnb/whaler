@@ -2094,6 +2094,90 @@ impl Whaler {
         cx.notify();
     }
 
+    pub(crate) fn open_stack_logs_drawer(
+        &mut self,
+        name: String,
+        file: Option<String>,
+        containers: Vec<(String, String)>,
+        cx: &mut Context<Self>,
+    ) {
+        self.modal = Modal::None;
+        self.settings_open = false;
+        self.about_open = false;
+        self.modal_subs.clear();
+        self.engine_menu_open = false;
+        self.pending_focus = None;
+        self.drawer = Some(Drawer::StackLogs {
+            name,
+            file,
+            containers,
+            logs: String::new(),
+            loading: true,
+            error: None,
+        });
+        cx.notify();
+        self.reload_stack_logs(cx);
+    }
+
+    pub(crate) fn reload_stack_logs(&mut self, cx: &mut Context<Self>) {
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let Some(Drawer::StackLogs {
+            name,
+            file,
+            containers,
+            logs,
+            loading,
+            error,
+        }) = &mut self.drawer
+        else {
+            return;
+        };
+        let name = name.clone();
+        let file = file.clone();
+        let containers = containers.clone();
+        *loading = true;
+        *error = None;
+        if logs.is_empty() {
+            // keep previous logs visible while refreshing, if any
+        }
+        cx.notify();
+        let name_bg = name.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move {
+                    engine::stack_logs(&profile, &name_bg, file.as_deref(), &containers)
+                })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                if let Some(Drawer::StackLogs {
+                    name: current,
+                    logs,
+                    loading,
+                    error,
+                    ..
+                }) = &mut this.drawer
+                {
+                    if current == &name {
+                        *loading = false;
+                        match res {
+                            Ok(text) => {
+                                *logs = text;
+                                *error = None;
+                            }
+                            Err(e) => {
+                                *error = Some(e);
+                            }
+                        }
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn open_activity_drawer(&mut self, cx: &mut Context<Self>) {
         self.modal = Modal::None;
         self.settings_open = false;

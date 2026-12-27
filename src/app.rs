@@ -389,6 +389,14 @@ pub enum Drawer {
     Network(Network),
     Pod(Pod),
     Activity,
+    StackLogs {
+        name: String,
+        file: Option<String>,
+        containers: Vec<(String, String)>,
+        logs: String,
+        loading: bool,
+        error: Option<String>,
+    },
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

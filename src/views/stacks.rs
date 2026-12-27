@@ -253,6 +253,30 @@ impl Whaler {
                         this.do_bulk_action(ids_restart.clone(), "restart", false, cx);
                     })),
                 );
+                let log_containers: Vec<(String, String)> = stack
+                    .containers
+                    .iter()
+                    .map(|c| (c.id.clone(), c.name.clone()))
+                    .collect();
+                let log_name = stack.name.clone();
+                let log_file = stack
+                    .compose_file()
+                    .map(|p| p.to_string_lossy().to_string());
+                buttons = buttons.child(
+                    btn_secondary_sm(
+                        format!("stack-logs-{si}"),
+                        Some("scroll-text"),
+                        t("查看日志"),
+                    )
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.open_stack_logs_drawer(
+                            log_name.clone(),
+                            log_file.clone(),
+                            log_containers.clone(),
+                            cx,
+                        );
+                    })),
+                );
                 if let Some(file) = stack.compose_file() {
                     let name_edit = stack.name.clone();
                     let file_edit = file.clone();
