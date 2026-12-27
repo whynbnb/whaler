@@ -484,6 +484,7 @@ impl Whaler {
         self.page = page;
         self.engine_menu_open = false;
         self.settings_open = false;
+        self.about_open = false;
         self.drawer = None;
         self.query.clear();
         self.search_input
@@ -497,6 +498,8 @@ impl Whaler {
     pub(crate) fn close_overlay(&mut self, cx: &mut Context<Self>) {
         if !self.modal.is_none() {
             self.close_modal(cx);
+        } else if self.about_open {
+            self.close_about(cx);
         } else if self.settings_open {
             self.close_settings(cx);
         } else if self.drawer.is_some() {
@@ -524,12 +527,24 @@ impl Whaler {
     pub(crate) fn open_settings(&mut self, cx: &mut Context<Self>) {
         self.engine_menu_open = false;
         self.drawer = None;
+        self.about_open = false;
         self.settings_open = true;
         cx.notify();
     }
 
     pub(crate) fn close_settings(&mut self, cx: &mut Context<Self>) {
         self.settings_open = false;
+        self.about_open = false;
+        cx.notify();
+    }
+
+    pub(crate) fn open_about(&mut self, cx: &mut Context<Self>) {
+        self.about_open = true;
+        cx.notify();
+    }
+
+    pub(crate) fn close_about(&mut self, cx: &mut Context<Self>) {
+        self.about_open = false;
         cx.notify();
     }
 
@@ -1128,6 +1143,13 @@ impl Whaler {
             icon: "settings",
             category: t("设置"),
         });
+        items.push(PaletteItem {
+            id: "act:about",
+            title: t("关于 Whaler"),
+            subtitle: t("版本信息、项目地址与第三方许可"),
+            icon: "info",
+            category: t("帮助"),
+        });
         for page in Page::PRIMARY_NAV.iter().chain(Page::INSIGHT_NAV.iter()) {
             items.push(PaletteItem {
                 id: page.nav_id(),
@@ -1243,6 +1265,7 @@ impl Whaler {
             "nav:updates" => self.navigate(Page::Updates, cx),
             "nav:events" => self.navigate(Page::Events, cx),
             "act:settings" => self.open_settings(cx),
+            "act:about" => self.open_about(cx),
             "act:run" => self.open_run_modal(None, cx),
             "act:pull" => self.open_pull_modal(None, cx),
             "act:audit" => {
@@ -1280,6 +1303,7 @@ impl Whaler {
     pub(crate) fn open_image_drawer(&mut self, image: Image, cx: &mut Context<Self>) {
         self.modal = Modal::None;
         self.settings_open = false;
+        self.about_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1327,6 +1351,7 @@ impl Whaler {
     pub(crate) fn open_volume_drawer(&mut self, volume: Volume, cx: &mut Context<Self>) {
         self.modal = Modal::None;
         self.settings_open = false;
+        self.about_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1337,6 +1362,7 @@ impl Whaler {
     pub(crate) fn open_network_drawer(&mut self, network: Network, cx: &mut Context<Self>) {
         self.modal = Modal::None;
         self.settings_open = false;
+        self.about_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1347,6 +1373,7 @@ impl Whaler {
     pub(crate) fn open_pod_drawer(&mut self, pod: Pod, cx: &mut Context<Self>) {
         self.modal = Modal::None;
         self.settings_open = false;
+        self.about_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1357,6 +1384,7 @@ impl Whaler {
     pub(crate) fn open_activity_drawer(&mut self, cx: &mut Context<Self>) {
         self.modal = Modal::None;
         self.settings_open = false;
+        self.about_open = false;
         self.modal_subs.clear();
         self.engine_menu_open = false;
         self.pending_focus = None;
@@ -1370,6 +1398,7 @@ impl Whaler {
 
     pub(crate) fn open_container(&mut self, id: String, tab: ContainerTab, cx: &mut Context<Self>) {
         self.settings_open = false;
+        self.about_open = false;
         self.stop_focus_log();
         let terminal_input = cx.new(|cx| {
             TextInput::new(cx, t("输入命令后回车执行，例如 uname -a"), "").monospace(true)

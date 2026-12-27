@@ -63,7 +63,7 @@
 - Command palette (`Ctrl/⌘ + K`) with keyboard navigation, global refresh (`Ctrl/⌘ + R`), toasts, and an in-memory activity log.
 
 ### Settings dialog, themes, and language
-- **Standalone Settings dialog** (sidebar Preferences → Settings, sidebar connection footer, engine menu, offline card, or command palette): engine connections, appearance, language, auto-refresh interval, launch templates, and about/config path in one popup.
+- **Standalone Settings dialog** (sidebar Preferences → Settings, sidebar connection footer, engine menu, offline card, or command palette): engine connections, appearance, language, auto-refresh interval, and launch templates. The footer shows the clickable version (`Whaler v0.1`), which opens a **standalone About dialog** with the upstream repository (`https://github.com/whynbnb/whaler`), version and license, highlights, config path, and third-party credits.
 - **Theme switching:** Follow system / Dark (Deep Ocean) / Light (Morning Mist). Changes apply instantly and persist in `config.json` (`theme`).
 - **Language switching:** Follow system / Simplified Chinese / English. UI labels, dialogs, toasts, engine messages, audit findings, update results, and built-in preset names switch instantly and persist (`language`).
 

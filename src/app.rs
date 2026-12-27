@@ -16,7 +16,12 @@ use std::time::{Duration, Instant};
 
 actions!(whaler, [OpenPalette, RefreshEngine, CloseOverlay]);
 
-pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const APP_VERSION: &str = concat!(
+    env!("CARGO_PKG_VERSION_MAJOR"),
+    ".",
+    env!("CARGO_PKG_VERSION_MINOR")
+);
+pub const APP_VERSION_FULL: &str = env!("CARGO_PKG_VERSION");
 pub const HISTORY_LEN: usize = 48;
 pub const PALETTE_EMPTY_LIMIT: usize = 8;
 
@@ -585,6 +590,7 @@ pub struct Whaler {
 
     pub(crate) engine_menu_open: bool,
     pub(crate) settings_open: bool,
+    pub(crate) about_open: bool,
     pub(crate) appearance_sub: Option<Subscription>,
     pub(crate) applied_theme_mode: Option<ThemeMode>,
     pub(crate) modal: Modal,
@@ -658,6 +664,7 @@ impl Whaler {
             cleanup_sel: CleanupSelection::default(),
             engine_menu_open: false,
             settings_open: false,
+            about_open: false,
             appearance_sub: None,
             applied_theme_mode: None,
             modal: Modal::None,
@@ -789,7 +796,9 @@ impl Render for Whaler {
         if let Some(handle) = self.pending_focus.take() {
             window.focus(&handle, cx);
         }
-        let page_title = if self.settings_open {
+        let page_title = if self.about_open {
+            t("关于")
+        } else if self.settings_open {
             t("设置")
         } else {
             self.page.title()
@@ -846,6 +855,7 @@ impl Render for Whaler {
             .when(self.settings_open, |d| {
                 d.child(self.render_settings_modal(cx))
             })
+            .when(self.about_open, |d| d.child(self.render_about_modal(cx)))
             .when(modal_open, |d| d.child(self.render_modal(cx)))
             .child(self.render_toasts(cx))
     }

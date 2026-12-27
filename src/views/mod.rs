@@ -1,3 +1,4 @@
+pub(crate) mod about;
 pub(crate) mod chrome;
 pub(crate) mod cleanup;
 pub(crate) mod container_detail;

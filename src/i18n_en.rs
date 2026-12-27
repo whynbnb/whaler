@@ -22,6 +22,14 @@ static EN: &[(&str, &str)] = &[
     ("CPU 使用率", "CPU usage"),
     ("CPU 限制", "CPU limit"),
     (
+        "Compose 应用栈、Podman Pod、数据卷、网络与磁盘占用清理中心",
+        "Compose stacks, Podman pods, volumes, networks, and a disk-usage cleanup center",
+    ),
+    (
+        "Docker / Podman 双引擎桌面容器工作台",
+        "Dual-engine Docker / Podman desktop container cockpit",
+    ),
+    (
         "Docker / Podman 双引擎桌面容器工作台 · 使用 Rust 与 GPUI 构建，支持 Linux、macOS 与 Windows",
         "Docker / Podman dual-engine desktop container cockpit · built with Rust and GPUI for Linux, macOS, and Windows",
     ),
@@ -35,6 +43,10 @@ static EN: &[(&str, &str)] = &[
     ),
     ("Enter 快速启动 · 引擎 {}", "Enter to run · Engine {}"),
     ("Infra 容器", "Infra container"),
+    (
+        "Linux（已验证） · macOS / Windows（代码支持）",
+        "Linux (verified) · macOS / Windows (code support)",
+    ),
     ("Nginx 静态站点", "Nginx static site"),
     ("PID / IPC 模式", "PID / IPC mode"),
     (
@@ -77,6 +89,7 @@ static EN: &[(&str, &str)] = &[
     ),
     ("Pod：{}", "Pod: {}"),
     ("Rootless 无根", "Rootless"),
+    ("Whaler 专用自定义图形", "Custom artwork created for Whaler"),
     (
         "Whaler 会对每个容器执行 inspect，并离线分析特权模式、宿主机命名空间、危险 Capabilities、敏感挂载、root 用户、明文凭据、资源限制与端口暴露等风险项，生成 0–100 的配置安全评分。",
         "Whaler inspects each container and analyzes privileged mode, host namespaces, dangerous capabilities, sensitive mounts, root user, plaintext credentials, resource limits, and port exposure offline to produce a 0–100 configuration security score.",
@@ -169,6 +182,7 @@ static EN: &[(&str, &str)] = &[
         "上次检查：{} · 只读对比本地与远程仓库摘要，不会修改本地镜像",
         "Last checked: {} · read-only digest comparison; local images are never modified",
     ),
+    ("上游地址", "Upstream repository"),
     ("不健康", "Unhealthy"),
     ("不支持的容器操作：{}", "Unsupported container action: {}"),
     ("不自动重启", "No auto-restart"),
@@ -195,6 +209,7 @@ static EN: &[(&str, &str)] = &[
         "Create a new repository / tag reference for an image",
     ),
     ("主机名", "Hostname"),
+    ("主题与多语言", "Themes and languages"),
     (
         "主题与界面语言均可即时切换，并自动保存到配置文件",
         "Theme and interface language switch instantly and are saved to the config file",
@@ -270,6 +285,10 @@ static EN: &[(&str, &str)] = &[
         "Inject credentials with Docker/Podman secrets or an external secret manager instead of plaintext environment variables.",
     ),
     (
+        "使用 Rust 与 GPUI 构建，支持 Linux、macOS 与 Windows。在一个专注的工作区中管理容器、镜像、数据卷、网络、Compose 应用栈、Podman Pod、实时日志、内置终端、安全巡检、镜像更新雷达与资源清理。",
+        "Built with Rust and GPUI for Linux, macOS, and Windows. Manage containers, images, volumes, networks, Compose stacks, Podman pods, live logs, a built-in terminal, security auditing, an image update radar, and a cleanup center in one focused workspace.",
+    ),
+    (
         "使用 docker compose / podman compose 创建的容器会自动按项目分组显示在这里；也可以为任意容器添加 compose 项目标签",
         "Containers created with docker compose / podman compose are grouped here by project automatically; you can also add compose project labels to any container",
     ),
@@ -332,6 +351,9 @@ static EN: &[(&str, &str)] = &[
     ("共享宿主机 IPC 命名空间", "Shares host IPC namespace"),
     ("共享宿主机 PID 命名空间", "Shares host PID namespace"),
     ("共享宿主机网络命名空间", "Shares host network namespace"),
+    ("关于", "About"),
+    ("关于 Whaler", "About Whaler"),
+    ("关闭", "Close"),
     ("关闭浮层", "Close overlay"),
     ("其中自定义网络 {} 个", "Custom networks: {}"),
     ("其他", "Other"),
@@ -363,6 +385,10 @@ static EN: &[(&str, &str)] = &[
     ("创建", "Created"),
     ("创建 Pod", "Create Pod"),
     ("创建 Pod {}", "Create Pod {}"),
+    (
+        "创建、启停、重启、批量操作、实时日志、容器内终端与 Inspect 配置查看",
+        "Create, start/stop, restart, bulk actions, live logs, in-container terminal, and raw Inspect config",
+    ),
     (
         "创建一个可供容器挂载的持久化数据卷",
         "Create a persistent volume that containers can mount",
@@ -417,6 +443,7 @@ static EN: &[(&str, &str)] = &[
     ),
     ("原始 INSPECT JSON", "Raw INSPECT JSON"),
     ("原始 JSON", "Raw JSON"),
+    ("双引擎统一驾驶舱", "Unified dual-engine cockpit"),
     ("发布所有暴露端口", "Publish all exposed ports"),
     ("发布端口", "Published ports"),
     ("发现 {} 个可更新的镜像", "Images with updates: {}"),
@@ -445,6 +472,10 @@ static EN: &[(&str, &str)] = &[
     ("可选", "Optional"),
     ("可选 · CIDR", "Optional · CIDR"),
     ("可选，例如 web", "Optional, e.g. web"),
+    (
+        "同时管理 Docker 与 Podman 本地及远程连接，按引擎隔离状态并自动重连",
+        "Manage local and remote Docker and Podman connections with per-engine state isolation and automatic reconnect",
+    ),
     ("名称", "Name"),
     ("名称不能为空", "Name cannot be empty"),
     (
@@ -482,10 +513,12 @@ static EN: &[(&str, &str)] = &[
         "固定到明确的版本标签（如 nginx:1.27-alpine），生产环境建议使用 @sha256 摘要。",
         "Pin to an explicit version tag (e.g. nginx:1.27-alpine); use an @sha256 digest in production.",
     ),
+    ("图标", "Icons"),
     (
         "在 Docker 与 Podman 连接之间切换",
         "Switch between Docker and Podman connections",
     ),
+    ("在浏览器中打开", "Open in browser"),
     (
         "在镜像或运行参数中通过 --user 指定非特权 UID/GID，例如 --user 1000:1000。",
         "Specify a non-privileged UID/GID via --user in the image or run arguments, e.g. --user 1000:1000.",
@@ -504,10 +537,12 @@ static EN: &[(&str, &str)] = &[
     ("复制挂载点", "Copy mount point"),
     ("复制日志", "Copy logs"),
     ("复制路径", "Copy path"),
+    ("复制链接", "Copy link"),
     ("外观与语言", "Appearance & language"),
     ("大小", "Size"),
     ("子网", "Subnet"),
     ("子网 SUBNET", "SUBNET"),
+    ("字体", "Fonts"),
     (
         "字母、数字、下划线与连字符",
         "Letters, digits, underscores, and hyphens",
@@ -540,6 +575,7 @@ static EN: &[(&str, &str)] = &[
         "容器以 --privileged 启动，几乎拥有宿主机的全部设备与内核能力。",
         "The container runs with --privileged and has nearly all host device and kernel capabilities.",
     ),
+    ("容器全生命周期", "Full container lifecycle"),
     ("容器内终端", "Container terminal"),
     ("容器内进程", "Processes in container"),
     (
@@ -691,10 +727,13 @@ static EN: &[(&str, &str)] = &[
     ("已选 {} 项", "{} selected"),
     ("已选择 {} 个容器", "Selected: {}"),
     ("已重启", "Restarted"),
+    ("帮助", "Help"),
     (
         "并发访问标准 Registry v2 API（Docker Hub、GHCR、Quay、私有仓库等），自动完成匿名 Bearer 认证并读取最新摘要。",
         "Concurrently query standard Registry v2 APIs (Docker Hub, GHCR, Quay, private registries, etc.), handling anonymous Bearer auth and reading the latest digest.",
     ),
+    ("应用图标与插画", "App icon and artwork"),
+    ("应用标识", "Application ID"),
     ("应用栈", "Stacks"),
     ("开始安全巡检", "Start security audit"),
     ("开始拉取", "Start pull"),
@@ -822,11 +861,16 @@ static EN: &[(&str, &str)] = &[
     ("扫描中…", "Scanning…"),
     ("批量{} {} 个容器", "Bulk {} · {} containers"),
     ("批量拉取 {} 个镜像更新", "Pull image updates: {}"),
+    ("技术栈", "Tech stack"),
     (
         "把常用镜像、端口、环境变量与数据卷保存为模板，一键填入运行面板；模板随配置持久化保存",
         "Save common images, ports, environment variables, and volumes as templates and fill the run form with one click; templates persist with the config",
     ),
     ("拉取 {} 个镜像更新", "Pull image updates: {}"),
+    (
+        "拉取、标记、清理，并通过 Registry v2 摘要对比发现可更新镜像",
+        "Pull, tag, and prune images, and discover updates by comparing Registry v2 digests",
+    ),
     (
         "拉取一个公共镜像，或运行容器时自动从远程仓库下载",
         "Pull a public image, or let running a container download it automatically",
@@ -1016,6 +1060,7 @@ static EN: &[(&str, &str)] = &[
     ("标签", "Labels"),
     ("标记镜像", "Tag image"),
     ("标记镜像为 {}", "Tag image as {}"),
+    ("核心特性", "Highlights"),
     ("根文件系统", "Root filesystem"),
     ("根文件系统可写", "Writable root filesystem"),
     ("检查", "Check"),
@@ -1175,6 +1220,11 @@ static EN: &[(&str, &str)] = &[
     ),
     ("点击添加连接", "Click to add a connection"),
     ("版本", "Version"),
+    ("版本与许可", "Version and license"),
+    (
+        "版本信息、项目地址与第三方许可",
+        "Version, project links, and third-party notices",
+    ),
     ("特权模式", "Privileged"),
     ("特权模式运行", "Running in privileged mode"),
     ("状态", "Status"),
@@ -1189,7 +1239,12 @@ static EN: &[(&str, &str)] = &[
     ),
     ("用于区分多个引擎", "Used to tell multiple engines apart"),
     ("用此镜像运行容器", "Run container from this image"),
+    (
+        "由 Vibe Coding 而成（DeepSeek V4.1 Flash 1214 / OpenCode / HITL）",
+        "Vibe-coded with DeepSeek V4.1 Flash 1214 / OpenCode / HITL",
+    ),
     ("界面主题", "Interface theme"),
+    ("界面框架", "UI framework"),
     ("界面语言", "Interface language"),
     (
         "留空使用镜像默认命令，例如 nginx -g 'daemon off;'",
@@ -1246,6 +1301,10 @@ static EN: &[(&str, &str)] = &[
     ("磁盘占用：{}", "Disk usage: {}"),
     ("离线 · 点击查看设置", "Offline · Click to open settings"),
     (
+        "离线静态规则引擎，对容器配置评分并给出加固建议",
+        "Offline static rule engine that scores container configuration and suggests hardening steps",
+    ),
+    (
         "离线静态配置巡检与风险评分",
         "Offline static configuration audit and risk score",
     ),
@@ -1274,6 +1333,7 @@ static EN: &[(&str, &str)] = &[
     ),
     ("端口映射", "Port mappings"),
     ("端口监听所有网卡", "Ports exposed on all interfaces"),
+    ("第三方组件与致谢", "Third-party components and credits"),
     ("等待配置数据", "Waiting for config data"),
     ("等级 {}", "Grade {}"),
     ("筛选出 {} 个", "{} filtered"),
@@ -1284,6 +1344,7 @@ static EN: &[(&str, &str)] = &[
     ("约 {}", "~{}"),
     ("终端", "Terminal"),
     ("统一发布端口", "Unified port publishing"),
+    ("编排与资源管理", "Stacks and resource management"),
     ("网关", "Gateway"),
     ("网关 GATEWAY", "GATEWAY"),
     ("网络", "Networks"),
@@ -1337,6 +1398,7 @@ static EN: &[(&str, &str)] = &[
         "Registry rate limit hit; try again later",
     ),
     ("计算资源", "Compute"),
+    ("许可证", "License"),
     ("设为当前", "Use this"),
     ("设置", "Settings"),
     (
@@ -1396,6 +1458,10 @@ static EN: &[(&str, &str)] = &[
     ("资源趋势", "Resource trends"),
     ("资源限制", "Resource limits"),
     ("跟随系统", "Follow system"),
+    (
+        "跟随系统 / 深色 / 浅色主题，以及跟随系统 / 简体中文 / English 界面",
+        "Follow-system / Dark / Light themes, and Follow-system / Simplified Chinese / English UI",
+    ),
     ("跳转", "Navigate"),
     (
         "输入命令后回车执行，例如 uname -a",
@@ -1416,6 +1482,7 @@ static EN: &[(&str, &str)] = &[
         "Running containers, referenced images, and attached networks are skipped by the engine automatically; if cleanup fails, check the raw engine error in the activity log.",
     ),
     ("运行容器", "Run container"),
+    ("运行平台", "Platforms"),
     ("运行新容器", "Run new container"),
     ("运行时", "Runtime engine"),
     ("运行时 / 日志", "Runtime / logging"),
@@ -1515,6 +1582,7 @@ static EN: &[(&str, &str)] = &[
     ),
     ("部分运行", "Partially running"),
     ("配置", "Config"),
+    ("配置与数据", "Configuration and data"),
     ("配置保存失败", "Failed to save configuration"),
     (
         "配置文件解析失败，使用默认配置：{}",
@@ -1548,6 +1616,7 @@ static EN: &[(&str, &str)] = &[
         "镜像 `{}` 未固定到具体版本或摘要，重建时可能引入不兼容变更。",
         "Image `{}` is not pinned to a specific version or digest; rebuilding may introduce incompatible changes.",
     ),
+    ("镜像与更新雷达", "Images and update radar"),
     ("镜像已删除", "Image removed"),
     (
         "镜像已更新，重新创建容器后生效",
@@ -1559,6 +1628,10 @@ static EN: &[(&str, &str)] = &[
     ("镜像更新雷达", "Image update radar"),
     ("镜像详情", "Image details"),
     ("镜像：{}", "Images: {}"),
+    (
+        "问题反馈、功能建议与源代码均托管在此仓库",
+        "Source code, issue reports, and feature requests live in this repository",
+    ),
     ("防护优秀", "Excellent"),
     ("降级", "Degraded"),
     ("限额 {} · {}%", "Limit {} · {}%"),

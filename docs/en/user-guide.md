@@ -139,7 +139,7 @@ The navigation region scrolls independently on short windows.
 
 ### 3.3 Overlays and ordering
 
-From bottom to top, overlays are: engine switcher menu, right-side drawer, the standalone Settings dialog, centered modal / command palette, and toasts. Each overlay dims or blocks the workspace beneath it; clicking outside a panel (or pressing `Esc` where focus allows) closes it. Modals opened from Settings (add connection, run container/new template) stack above the Settings dialog and return to it when closed.
+From bottom to top, overlays are: engine switcher menu, right-side drawer, the standalone Settings dialog, the standalone About dialog, centered modal / command palette, and toasts. Each overlay dims or blocks the workspace beneath it; clicking outside a panel (or pressing `Esc` where focus allows) closes it. Opening About from Settings stacks it above Settings and closing About returns to Settings. Modals opened from Settings (add connection, run container/new template) stack above both and return to it when closed.
 
 ---
 
@@ -613,6 +613,7 @@ Open with `Ctrl/⌘ + K`, the top-bar search button, or the palette entry points
   - **操作 / Actions:** 运行容器, 拉取镜像, 刷新当前引擎, 暂停 / 恢复事件流, 切换引擎 (when more than one profile exists), 新建数据卷, 新建网络, 创建 Pod (Podman only), 清除当前筛选.
   - **洞察 / Insights:** 安全巡检, 检查镜像更新, 打开活动日志.
   - **设置 / Settings:** 设置 (opens the Settings dialog) and 添加引擎连接.
+  - **帮助 / Help:** 关于 Whaler (opens the standalone About dialog).
   - **跳转 / Navigate:** every page (工作台, 容器, 镜像, 数据卷, 网络, 应用栈, Pods, 资源清理, 安全巡检, 镜像更新, 事件流), including Pods even on Docker.
 - Executing a navigation command follows normal navigation rules: it clears the page search box and closes drawers and the container detail view; filter chips keep their current value.
 
@@ -657,7 +658,7 @@ Settings is not a sidebar page; it opens as a standalone popup dialog over the c
 - The offline card → **打开连接设置** *(Open connection settings)*.
 - Command palette → **设置** *(Settings)*.
 
-The dialog has a header with **添加连接** *(Add connection)* and a close button, a scrollable body, and a footer with **完成** *(Done)*. `Esc`, the close button, or clicking the dimmed backdrop dismisses it. Modal forms launched from Settings (add connection, run container/new template) stack above it and return to Settings when closed.
+The dialog has a header with **添加连接** *(Add connection)* and a close button, a scrollable body, and a footer with a clickable **Whaler v0.1** badge on the left (opens About) plus **完成** *(Done)* on the right. `Esc`, the close button, or clicking the dimmed backdrop dismisses it. Modal forms launched from Settings (add connection, run container/new template) stack above it and return to Settings when closed.
 
 Sections:
 
@@ -667,9 +668,23 @@ Sections:
 - **引擎连接** — profile cards and the add-connection card; see [section 4](#4-engines-and-connections).
 - **刷新与快捷键** — auto-refresh chips (2 秒, 5 秒, 10 秒, 30 秒, 手动刷新) and the shortcut reference.
 - **快速启动模板** — full list of presets with built-in/custom pill, image/description line, **使用** (opens the prefilled run modal), and delete. **新建模板** opens a blank run modal (templates are created by checking “保存为启动模板” in that modal). Built-in preset names and descriptions are displayed in the active UI language; custom presets keep the text you entered. Deleting built-in presets is permanent until the config is reset; there is no dedicated “restore built-in presets” action.
-- **关于与数据** — version, tech pills, configuration path with **复制路径**, and a privacy note. Changes are saved immediately; the footer **完成** button only closes the dialog.
+- Clicking **Whaler v0.1** in the footer opens the standalone **关于 Whaler** *(About Whaler)* dialog described below. Changes are saved immediately; the footer **完成** button only closes the dialog.
 
-### 17.2 Configuration file
+### 17.2 About dialog
+
+**关于 Whaler** is an independent popup dialog (it is not embedded in Settings). Open it by clicking the **Whaler v0.1** badge at the bottom-left of Settings or by running **关于 Whaler** from the command palette. It renders above Settings; clicking outside, the header close button, **关闭** *(Close)*, or `Esc` closes only About and returns to Settings if it was open.
+
+Contents:
+
+- **Hero:** app icon, **Whaler**, version pill **v0.1** (the app displays `major.minor` from the Cargo package version), GPUI/Rust pills, and a short product description.
+- **上游地址 (Upstream repository):** `https://github.com/whynbnb/whaler`. Clicking the address or **在浏览器中打开** *(Open in browser)* opens it in the default browser; **复制链接** *(Copy link)* copies it to the clipboard.
+- **版本与许可 (Version and license):** version `v0.1`, application ID `me.whynbnb.whaler`, license `Apache-2.0`, platform support (Linux verified; macOS/Windows supported in code), and tech stack (Rust, GPUI 0.3, Docker CLI, Podman CLI).
+- **核心特性 (Highlights):** a two-column summary of the dual-engine cockpit, container lifecycle, images and update radar, stacks and resources, security audit, and themes/languages.
+- **配置与数据 (Configuration and data):** configuration file path with **复制路径** *(Copy path)* and a privacy note.
+- **第三方组件与致谢 (Third-party components and credits):** GPUI (Apache-2.0), Lucide icons (ISC), the `whale.svg` Twemoji glyph (CC-BY 4.0), IBM Plex Sans / JetBrains Mono (SIL OFL 1.1), custom app icon/hero artwork, and the Vibe Coding credit line.
+- Footer: `© 2026 whynbnb · Apache-2.0` and a **关闭** button.
+
+### 17.3 Configuration file
 
 Location: `config_dir()/whaler/config.json` — on Linux `~/.config/whaler/config.json`, macOS `~/Library/Application Support/whaler/config.json`, Windows `%APPDATA%\whaler\config.json`.
 

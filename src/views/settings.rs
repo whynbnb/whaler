@@ -1,6 +1,5 @@
 use crate::app::*;
 use crate::assets::icon;
-use crate::backend::config as cfg;
 use crate::backend::models::EngineKind;
 use crate::i18n::t;
 use crate::i18n::{self, LanguageMode};
@@ -769,101 +768,6 @@ impl Whaler {
             )
             .child(preset_rows);
 
-        // ── About ──
-        let config_path = cfg::config_path().to_string_lossy().to_string();
-        let path_copy = config_path.clone();
-        let about_card = card_pad()
-            .flex()
-            .flex_col()
-            .gap(px(13.))
-            .w_full()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(brand_mark(42.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .flex_1()
-                            .min_w(px(0.))
-                            .gap(px(2.))
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(7.))
-                                    .child(
-                                        div()
-                                            .text_size(px(16.))
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(theme::text())
-                                            .child(format!("Whaler v{APP_VERSION}")),
-                                    )
-                                    .child(pill("GPUI 0.3", theme::accent(), theme::accent_soft())),
-                            )
-                            .child(
-                                div()
-                                    .text_size(px(11.5))
-                                    .text_color(theme::muted())
-                                    .child(t("Docker / Podman 双引擎桌面容器工作台 · 使用 Rust 与 GPUI 构建，支持 Linux、macOS 与 Windows")),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .flex_none()
-                            .flex_wrap()
-                            .child(pill("Rust", theme::muted(), theme::surface2()))
-                            .child(pill("Docker CLI", theme::blue(), theme::blue_soft()))
-                            .child(pill("Podman CLI", theme::purple(), theme::purple_soft())),
-                    ),
-            )
-            .child(divider())
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(10.))
-                    .flex_wrap()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .flex_1()
-                            .min_w(px(280.))
-                            .child(icon("folder").size(px(15.)).text_color(theme::faint()))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w(px(0.))
-                                    .font_family(theme::FONT_MONO)
-                                    .text_size(px(11.))
-                                    .text_color(theme::muted())
-                                    .child(config_path.clone()),
-                            ),
-                    )
-                    .child(
-                        btn_secondary_sm("settings-copy-config", Some("copy"), t("复制路径")).on_click(
-                            cx.listener(move |this, _, _, cx| {
-                                this.copy_text(path_copy.clone(), t("配置文件路径"), cx);
-                            }),
-                        ),
-                    ),
-            )
-            .child(
-                div()
-                    .text_size(px(11.))
-                    .line_height(px(18.))
-                    .text_color(theme::faint())
-                    .child(t("引擎连接、外观语言、自动刷新间隔与启动模板保存在此 JSON 文件中；Whaler 不会上传任何容器数据或凭据。容器操作均通过本机 Docker / Podman CLI 执行，并受当前用户权限约束。")),
-            );
-
         let header = div()
             .flex()
             .items_center()
@@ -940,9 +844,37 @@ impl Whaler {
             .border_color(theme::border())
             .child(
                 div()
-                    .text_size(px(11.))
-                    .text_color(theme::faint())
-                    .child(t("更改会立即生效并自动保存到配置文件")),
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .min_w(px(0.))
+                    .child(
+                        div()
+                            .id("settings-version")
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .flex_none()
+                            .h(px(28.))
+                            .px(px(8.))
+                            .rounded(px(8.))
+                            .cursor_pointer()
+                            .font_family(theme::FONT_SANS)
+                            .text_size(px(11.5))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::muted())
+                            .hover(|s| s.bg(theme::surface2()).text_color(theme::accent()))
+                            .child(icon("info").size(px(14.)).text_color(theme::accent()))
+                            .child(format!("Whaler v{}", APP_VERSION))
+                            .on_click(cx.listener(|this, _, _, cx| this.open_about(cx))),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .text_color(theme::faint())
+                            .truncate()
+                            .child(t("更改会立即生效并自动保存到配置文件")),
+                    ),
             )
             .child(
                 btn_primary("settings-done", Some("check"), t("完成"))
@@ -978,8 +910,7 @@ impl Whaler {
                     .child(appearance_card)
                     .child(engines_card)
                     .child(prefs_card)
-                    .child(presets_card)
-                    .child(about_card),
+                    .child(presets_card),
             )
             .child(footer);
 

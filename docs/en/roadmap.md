@@ -47,7 +47,7 @@ This document records what Whaler v0.1.0 ships, what it intentionally does not d
 - Offline security audit with 13 rule families, scoring, grading, risk ranking, severity filters, stale banner, and remediation advice.
 - Live event stream with 120-minute prefill, pause/resume/reload/clear, type filters, and container click-through.
 - Command palette, global refresh, toasts, in-memory activity log, persisted connections/refresh/presets/theme/language.
-- Standalone Settings popup: engine connections, appearance and language selectors, refresh interval, launch templates, and about/config path.
+- Standalone Settings popup (engine connections, appearance and language selectors, refresh interval, launch templates) and a standalone About popup opened from the footer `Whaler v0.1` badge, with upstream URL, version/license, highlights, config path, and third-party credits.
 - Theme switching (System / Dark “Deep Ocean” / Light “Morning Mist”) with live OS appearance following and immediate persistence.
 - Language switching (System / 简体中文 / English) covering UI labels, dialogs, toasts, engine messages, audit findings, update-radar results, and built-in preset names, with eager regeneration of derived results.
 - Application identifier `me.whynbnb.whaler` shared by Wayland/X11 `app_id`, desktop entry, AppStream metadata, hicolor icon theme, packages, Windows AUMID, and macOS bundle identifier.

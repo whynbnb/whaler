@@ -93,7 +93,8 @@ v0.1.0 的非目标包括嵌入式 PTY 终端、Compose 文件解析与部署、
     │   ├── container_detail.rs
     │   ├── images.rs / volumes.rs / networks.rs / stacks.rs / pods.rs
     │   ├── cleanup.rs / security.rs / updates.rs / events.rs
-    │   ├── settings.rs       # 独立弹出的设置界面（外观/语言、引擎连接、刷新、模板、关于）
+    │   ├── settings.rs       # 独立弹出的设置界面（外观/语言、引擎连接、刷新、模板）
+    │   ├── about.rs          # 独立弹出的关于界面（版本、上游地址、特性、配置、致谢）
     └── backend/
         ├── mod.rs
         ├── models.rs         # 领域类型、大小/时间解析、格式化、RunSpec、模板、AppConfig
@@ -172,7 +173,7 @@ cx.spawn(async move |this, cx| loop {
 | 巡检 | `audit: Option<AuditReport>`、`audit_loading`、`audit_errors` | 内存态；受 epoch 保护。 |
 | 事件 | `events: Vec<EventItem>`、`event_stream: Option<LineStream>`、`event_seen`、`events_following` | 最新在前；最多 500 条。 |
 | 清理 | `cleanup_sel: CleanupSelection` | 仅 UI 状态，不持久化。 |
-| 浮层 | `engine_menu_open`、`settings_open`、`modal: Modal`、`modal_subs: Vec<Subscription>`、`drawer: Option<Drawer>`、`pending_focus: Option<FocusHandle>` | 同时最多一个弹窗、一个抽屉；引擎菜单与设置界面独立；弹窗可叠在设置界面之上。 |
+| 浮层 | `engine_menu_open`、`settings_open`、`about_open`、`modal: Modal`、`modal_subs: Vec<Subscription>`、`drawer: Option<Drawer>`、`pending_focus: Option<FocusHandle>` | 同时最多一个弹窗、一个抽屉；引擎菜单、设置界面与关于弹窗是独立布尔状态；关于叠在设置之上，弹窗可叠在二者之上。 |
 | 外观同步 | `appearance_sub: Option<Subscription>`、`applied_theme_mode: Option<ThemeMode>` | 首次渲染时注册的操作系统外观观察者，以及上次应用到窗口外观的模式。 |
 | 反馈 | `toasts: Vec<Toast>`、`toast_seq`、`activity: Vec<ActivityEntry>` | ID 单调递增（`u64`）。 |
 
@@ -216,7 +217,7 @@ cx.spawn(async move |this, cx| loop {
 
 `open_*` 辅助函数负责创建输入框、设置弹窗、注册订阅并写入 `pending_focus`。`Render::render` 最开始会取出待聚焦句柄并调用 `window.focus(&handle, cx)`。这样既绕开了许多状态迁移闭包（尤其是命令面板执行与异步任务完成）没有 `Window` 的限制，也保证了首个输入框的一致自动聚焦。
 
-设置界面**不是** `Modal` 变体：它由 `settings_open: bool` 控制，并在 `views/settings.rs` 中用独立的 `render_settings_modal`（id 为 `settings-panel`）渲染。它位于抽屉之上、`Modal` 之下，因此从设置中打开的弹窗（添加连接、运行容器/新建模板）关闭后会回到仍处于打开状态的设置界面。`open_settings` 会关闭引擎菜单与抽屉；`close_overlay` 按 弹窗 → 设置界面 → 抽屉 → 引擎菜单 → 容器详情焦点 的顺序关闭。
+设置界面**不是** `Modal` 变体：它由 `settings_open: bool` 控制，并在 `views/settings.rs` 中用独立的 `render_settings_modal`（id 为 `settings-panel`）渲染。关于弹窗同样是根级布尔浮层（`about_open: bool`，`views/about.rs::render_about_modal`，id 为 `about-overlay`/`about-panel`），由设置底栏可点击的 **Whaler v0.1** 徽章或命令面板 `act:about` 打开，位于设置界面之上、`Modal` 之下。`open_settings` 会关闭引擎菜单与抽屉并清除 `about_open`；`close_overlay` 按 弹窗 → 关于 → 设置界面 → 抽屉 → 引擎菜单 → 容器详情焦点 的顺序关闭，因此关闭关于后会回到原先打开的设置界面。从设置中打开的弹窗（添加连接、运行容器/新建模板）叠在二者之上，关闭后回到仍处于打开状态的设置界面。
 
 `ConfirmAction` 集中管理破坏性操作，使通用确认弹窗在确认后可以统一分发：
 
@@ -236,7 +237,7 @@ PullAllUpdates(Vec<String>)
 
 - `Drawer`：`Image { image, detail, loading, error }`、`Volume(Volume)`、`Network(Network)`、`Pod(Pod)`、`Activity`。镜像详情加载是由 `open_image_drawer` 启动的异步任务；其余抽屉直接使用快照中已有数据。
 - 引擎菜单：用布尔值 `engine_menu_open` 控制。当前实现是根级浮层（`render_engine_menu`），定位在引擎切换器下方，并带全窗口点击捕获层，避免被侧边栏滚动容器裁剪。
-- 命令面板：命令列表由 `palette_items()` 按需生成，`palette_filtered(cx)` 使用实时输入值过滤。空查询只返回前 8 条；输入查询后，以空白分隔的每个关键词都必须命中标题、副标题、分类与 id 拼接成的小写字符串。执行时按静态 id（`nav:*`、`act:*`）匹配。`act:settings` 调用 `open_settings`；“设置”分类下同时列出设置与添加引擎连接（`act:add-profile`）。
+- 命令面板：命令列表由 `palette_items()` 按需生成，`palette_filtered(cx)` 使用实时输入值过滤。空查询只返回前 8 条；输入查询后，以空白分隔的每个关键词都必须命中标题、副标题、分类与 id 拼接成的小写字符串。执行时按静态 id（`nav:*`、`act:*`）匹配。`act:settings` 调用 `open_settings`；“设置”分类下同时列出设置与添加引擎连接（`act:add-profile`）；`act:about` 在“帮助”分类下打开关于弹窗。
 - 设置界面：由 `open_settings` 从侧边栏“偏好”项/底部连接卡、引擎菜单、离线卡片或命令面板打开。浮层在外部点击时关闭；面板阻止冒泡；`Esc` 通过 `close_overlay` 关闭（若其上有弹窗则先关闭弹窗并回到设置界面）。
 
 ### 4.5 搜索输入框订阅
@@ -251,11 +252,11 @@ PullAllUpdates(Vec<String>)
 
 1. 调用 `sync_theme(window, cx)`：首次渲染时注册 `cx.observe_window_appearance(...)`；每次渲染核对持久化的 `theme` 模式（模式变化时设置/清除平台窗口外观，在跟随系统模式下读取 `window.appearance()`），并在解析出的色板变化时调用 `theme::set_variant(...)`。这一步在任何元素构建之前完成，因此本帧所有 `theme::*` 读取都使用正确色板。
 2. 消费 `pending_focus` 并调用 `window.focus`。
-3. 更新原生窗口标题：`Whaler · {页面标题或“设置”} — {当前配置名称}`。
+3. 更新原生窗口标题：`Whaler · {页面标题、“关于”或“设置”} — {当前配置名称}`。`APP_VERSION`（`src/app.rs`）由 `CARGO_PKG_VERSION_MAJOR` + `CARGO_PKG_VERSION_MINOR` 拼接，因此界面显示 `v0.1`；`src/lib.rs` 中的 `UPSTREAM_URL` 为 `https://github.com/whynbnb/whaler`。
 4. 构建根 `div`：
    - `key_context("WhalerRoot")`，监听 `OpenPalette`、`RefreshEngine`、`CloseOverlay` 动作；
    - 相对定位、全尺寸、主题背景/文字/字体、隐藏溢出；
-   - 子节点顺序：侧边栏、主列（顶栏 + 页面）、引擎菜单浮层（打开时）、抽屉浮层（存在时）、设置界面浮层（`settings_open` 时）、弹窗浮层（存在时）、Toast。
+   - 子节点顺序：侧边栏、主列（顶栏 + 页面）、引擎菜单浮层（打开时）、抽屉浮层（存在时）、设置界面浮层（`settings_open` 时）、关于弹窗浮层（`about_open` 时）、弹窗浮层（存在时）、Toast。
 5. 浮层使用 `absolute().inset_0()`，依靠文档顺序决定层级。面板阻止点击冒泡，因此浮层上的外部点击处理只在遮罩区域触发。
 
 ### 5.2 页面分发

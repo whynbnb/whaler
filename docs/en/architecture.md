@@ -93,7 +93,8 @@ Non-goals for v0.1.0 include embedded PTY terminals, Compose file parsing/deploy
     │   ├── container_detail.rs
     │   ├── images.rs / volumes.rs / networks.rs / stacks.rs / pods.rs
     │   ├── cleanup.rs / security.rs / updates.rs / events.rs
-    │   ├── settings.rs       # Standalone Settings popup (appearance/language, engines, refresh, presets, about)
+    │   ├── settings.rs       # Standalone Settings popup (appearance/language, engines, refresh, presets)
+    │   ├── about.rs          # Standalone About popup (version, upstream URL, highlights, config, credits)
     └── backend/
         ├── mod.rs
         ├── models.rs         # Domain types, sizes/time parsing, formatting, RunSpec, presets, AppConfig
@@ -172,7 +173,7 @@ cx.spawn(async move |this, cx| loop {
 | Audit | `audit: Option<AuditReport>`, `audit_loading`, `audit_errors` | In memory; profile epoch guarded. |
 | Events | `events: Vec<EventItem>`, `event_stream: Option<LineStream>`, `event_seen`, `events_following` | Newest first; capped at 500. |
 | Cleanup | `cleanup_sel: CleanupSelection` | UI-only; not persisted. |
-| Overlays | `engine_menu_open`, `settings_open`, `modal: Modal`, `modal_subs: Vec<Subscription>`, `drawer: Option<Drawer>`, `pending_focus: Option<FocusHandle>` | One modal, one drawer; engine menu and Settings dialog are independent; modal can stack above Settings. |
+| Overlays | `engine_menu_open`, `settings_open`, `about_open`, `modal: Modal`, `modal_subs: Vec<Subscription>`, `drawer: Option<Drawer>`, `pending_focus: Option<FocusHandle>` | One modal, one drawer; engine menu, Settings dialog, and About dialog are independent booleans; About stacks above Settings and modals stack above both. |
 | Appearance sync | `appearance_sub: Option<Subscription>`, `applied_theme_mode: Option<ThemeMode>` | OS appearance observer (registered on first render) and last mode applied to window chrome. |
 | Feedback | `toasts: Vec<Toast>`, `toast_seq`, `activity: Vec<ActivityEntry>` | IDs are monotonically increasing (`u64`). |
 
@@ -216,7 +217,7 @@ Because modal payloads contain `Entity` handles, rendering clones the modal valu
 
 `open_*` helpers construct inputs, assign the modal, register subscriptions, and set `pending_focus`. At the very start of `Render::render` the pending handle is taken and passed to `window.focus(&handle, cx)`. This sidesteps the lack of a `Window` in many state-transition closures (notably palette execution and async task completions) and guarantees consistent autofocus for the first field.
 
-The Settings dialog is **not** a `Modal` variant: it is `settings_open: bool` with its own renderer `render_settings_modal` in `views/settings.rs` (id `settings-panel`). It renders above the drawer and below `Modal`, so forms launched from Settings (add connection, run container/new template) return to the open Settings dialog when closed. `open_settings` closes the engine menu and drawer; `close_overlay` closes modal → Settings → drawer → engine menu → container focus in that order.
+The Settings dialog is **not** a `Modal` variant: it is `settings_open: bool` with its own renderer `render_settings_modal` in `views/settings.rs` (id `settings-panel`). The About dialog is likewise a root-level boolean overlay (`about_open: bool`, `render_about_modal` in `views/about.rs`, ids `about-overlay`/`about-panel`), opened by the clickable **Whaler v0.1** badge in the Settings footer or palette action `act:about`, and rendered above Settings and below `Modal`. `open_settings` closes the engine menu and drawer and clears `about_open`; `close_overlay` closes modal → About → Settings → drawer → engine menu → container focus in that order, so closing About returns to Settings when it was open. Forms launched from Settings (add connection, run container/new template) stack above both and return to the open Settings dialog when closed.
 
 `ConfirmAction` centralizes destructive actions so the generic confirm modal can dispatch them after confirmation:
 
@@ -236,7 +237,7 @@ PullAllUpdates(Vec<String>)
 
 - `Drawer`: `Image { image, detail, loading, error }`, `Volume(Volume)`, `Network(Network)`, `Pod(Pod)`, `Activity`. Image detail loading is an async task started by `open_image_drawer`; other drawers are purely data already in the snapshot.
 - Engine menu: `engine_menu_open` is a boolean. The menu is rendered as a root-level overlay (`render_engine_menu`) positioned under the switcher, with a full-window click catcher, so it is not clipped by sidebar scroll containers.
-- Palette: commands are generated on demand by `palette_items()` and filtered by `palette_filtered(cx)` using the live input value. With an empty query only the first 8 items are returned; with a query every whitespace-separated term must match the lowercase concatenation of title, subtitle, category, and id. Execution is a static id match (`nav:*`, `act:*`). `act:settings` calls `open_settings`; Settings is also listed under the Settings category alongside `act:add-profile`.
+- Palette: commands are generated on demand by `palette_items()` and filtered by `palette_filtered(cx)` using the live input value. With an empty query only the first 8 items are returned; with a query every whitespace-separated term must match the lowercase concatenation of title, subtitle, category, and id. Execution is a static id match (`nav:*`, `act:*`). `act:settings` calls `open_settings`; Settings is also listed under the Settings category alongside `act:add-profile`; `act:about` opens About under the Help category.
 - Settings dialog: opened by `open_settings` from the sidebar Preferences item/footer card, engine menu, offline card, or palette. Its overlay catches outside clicks to close; the panel stops propagation; `Esc` closes it via `close_overlay` (or returns to it when a stacked modal closes first).
 
 ### 4.5 Search input subscription
@@ -251,11 +252,11 @@ PullAllUpdates(Vec<String>)
 
 1. Calls `sync_theme(window, cx)`: on first render it registers `cx.observe_window_appearance(...)`; on every render it reconciles the persisted `theme` mode (setting/clearing the platform window appearance when the mode changed and reading `window.appearance()` in Follow system mode) and calls `theme::set_variant(...)` when the resolved palette changed. This runs before any element is built so all `theme::*` reads in this frame see the right palette.
 2. Consumes `pending_focus` and calls `window.focus`.
-3. Updates the native window title: `Whaler · {page title or Settings} — {active profile name}`.
+3. Updates the native window title: `Whaler · {page title, About, or Settings} — {active profile name}`. `APP_VERSION` (`src/app.rs`) is built from `CARGO_PKG_VERSION_MAJOR` + `CARGO_PKG_VERSION_MINOR`, so the UI displays `v0.1`; `UPSTREAM_URL` in `src/lib.rs` is `https://github.com/whynbnb/whaler`.
 4. Builds the root `div` with:
    - `key_context("WhalerRoot")`, action listeners for `OpenPalette`, `RefreshEngine`, `CloseOverlay`;
    - relative positioning, full size, theme background/text/font, hidden overflow;
-   - children in order: sidebar, main column (top bar + page), engine menu overlay (when open), drawer overlay (when present), Settings dialog overlay (when `settings_open`), modal overlay (when present), toasts.
+   - children in order: sidebar, main column (top bar + page), engine menu overlay (when open), drawer overlay (when present), Settings dialog overlay (when `settings_open`), About dialog overlay (when `about_open`), modal overlay (when present), toasts.
 5. Overlays use `absolute().inset_0()` and rely on document order for stacking. Panels stop click propagation so outside-click handlers on overlays only fire on the dimmed area.
 
 ### 5.2 Page dispatch
