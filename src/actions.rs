@@ -418,6 +418,7 @@ impl Whaler {
         self.stop_events();
         self.stop_focus_log();
         self.terminal_sub = None;
+        self.files_sub = None;
         self.focus = None;
         self.config.active_profile = profile.id.clone();
         let _ = cfg::save_config(&self.config);
@@ -633,6 +634,7 @@ impl Whaler {
     pub(crate) fn close_focus(&mut self, cx: &mut Context<Self>) {
         self.stop_focus_log();
         self.terminal_sub = None;
+        self.files_sub = None;
         self.focus = None;
         cx.notify();
     }
@@ -1577,6 +1579,50 @@ impl Whaler {
                     });
                 }
             }
+            Modal::ContainerCopy(m) => {
+                let container_path = m.container_path.read(cx).value().trim().to_string();
+                let host_path = m.host_path.read(cx).value().trim().to_string();
+                if container_path.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        t("请填写容器内路径"),
+                        t("例如 /app/config.yaml"),
+                        cx,
+                    );
+                    self.focus_input(&m.container_path, cx);
+                    return;
+                }
+                if host_path.is_empty() {
+                    self.toast(
+                        ToastKind::Error,
+                        if m.to_container {
+                            t("请填写宿主机源路径")
+                        } else {
+                            t("请填写宿主机目标路径")
+                        },
+                        t("例如 /home/user/file.txt"),
+                        cx,
+                    );
+                    self.focus_input(&m.host_path, cx);
+                    return;
+                }
+                let id = m.id;
+                let name = m.name;
+                let to_container = m.to_container;
+                self.close_modal(cx);
+                let title = if to_container {
+                    tf!("上传文件到容器 {}", name)
+                } else {
+                    tf!("从容器 {} 下载文件", name)
+                };
+                self.run_task(title, cx, move |p| {
+                    if to_container {
+                        engine::copy_to_container(p, &id, &host_path, &container_path)
+                    } else {
+                        engine::copy_from_container(p, &id, &container_path, &host_path)
+                    }
+                });
+            }
             Modal::VolumeBackup(m) => {
                 let path = m.path.read(cx).value().trim().to_string();
                 if path.is_empty() {
@@ -2079,6 +2125,18 @@ impl Whaler {
             },
         );
         self.terminal_sub = Some(sub);
+        let files_input = cx
+            .new(|cx| TextInput::new(cx, t("容器内路径，例如 /etc 或 /app"), "/").monospace(true));
+        let files_sub = cx.subscribe(
+            &files_input,
+            |this: &mut Whaler, _input, ev: &InputEvent, cx| {
+                if let InputEvent::Submit(path) = ev {
+                    let path = path.trim().to_string();
+                    this.load_container_files(if path.is_empty() { "/".into() } else { path }, cx);
+                }
+            },
+        );
+        self.files_sub = Some(files_sub);
         self.focus = Some(ContainerFocus {
             id,
             tab: ContainerTab::Overview,
@@ -2097,6 +2155,12 @@ impl Whaler {
             terminal_lines: vec![],
             terminal_running: false,
             terminal_scroll: ScrollHandle::new(),
+            files_input,
+            files_listing: String::new(),
+            files_loading: false,
+            files_error: None,
+            files_loaded: false,
+            files_scroll: ScrollHandle::new(),
             config_scroll: ScrollHandle::new(),
         });
         self.page = Page::Containers;
@@ -2180,8 +2244,104 @@ impl Whaler {
                     self.focus_input(&input, cx);
                 }
             }
+            ContainerTab::Files => {
+                let should_load = self
+                    .focus
+                    .as_ref()
+                    .map(|f| !f.files_loaded && !f.files_loading)
+                    .unwrap_or(false);
+                if should_load {
+                    self.load_container_files("/".into(), cx);
+                }
+            }
             _ => {}
         }
+        cx.notify();
+    }
+
+    pub(crate) fn load_container_files(&mut self, path: String, cx: &mut Context<Self>) {
+        let Some(profile) = self.profile() else {
+            return;
+        };
+        let Some(focus) = self.focus.as_mut() else {
+            return;
+        };
+        let id = focus.id.clone();
+        let input = focus.files_input.clone();
+        let path = if path.trim().is_empty() {
+            "/".to_string()
+        } else {
+            path.trim().to_string()
+        };
+        input.update(cx, |inp, cx| inp.set_value_silent(path.clone(), cx));
+        focus.files_loading = true;
+        focus.files_error = None;
+        cx.notify();
+        let id_bg = id.clone();
+        let path_bg = path.clone();
+        cx.spawn(async move |this, cx| {
+            let res = cx
+                .background_spawn(async move {
+                    engine::list_container_files(&profile, &id_bg, &path_bg)
+                })
+                .await;
+            let _ = this.update(cx, |this: &mut Whaler, cx| {
+                if let Some(focus) = &mut this.focus {
+                    if focus.id == id {
+                        focus.files_loading = false;
+                        focus.files_loaded = true;
+                        match res {
+                            Ok(text) => {
+                                focus.files_listing = text;
+                                focus.files_error = None;
+                            }
+                            Err(e) => {
+                                focus.files_listing.clear();
+                                focus.files_error = Some(e);
+                            }
+                        }
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(crate) fn open_container_copy_modal(
+        &mut self,
+        id: String,
+        name: String,
+        to_container: bool,
+        current_path: String,
+        cx: &mut Context<Self>,
+    ) {
+        self.begin_modal();
+        let container_path = self.make_input(
+            cx,
+            t("容器内路径，例如 /app/config.yaml"),
+            &current_path,
+            true,
+        );
+        let host_path = self.make_input(
+            cx,
+            if to_container {
+                t("宿主机源路径，例如 /home/user/file.txt")
+            } else {
+                t("宿主机目标路径，例如 /home/user/downloads/")
+            },
+            "",
+            true,
+        );
+        self.modal = Modal::ContainerCopy(ContainerCopyModal {
+            id,
+            name,
+            container_path: container_path.clone(),
+            host_path: host_path.clone(),
+            to_container,
+        });
+        self.track_modal_inputs(cx, &[container_path, host_path.clone()]);
+        self.focus_input(&host_path, cx);
         cx.notify();
     }
 

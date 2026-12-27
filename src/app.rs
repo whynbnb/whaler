@@ -315,6 +315,7 @@ pub enum ContainerTab {
     Overview,
     Logs,
     Terminal,
+    Files,
     Config,
 }
 
@@ -324,6 +325,7 @@ impl ContainerTab {
             ContainerTab::Overview => t("概览"),
             ContainerTab::Logs => t("日志"),
             ContainerTab::Terminal => t("终端"),
+            ContainerTab::Files => t("文件"),
             ContainerTab::Config => t("配置"),
         }
     }
@@ -332,6 +334,7 @@ impl ContainerTab {
             ContainerTab::Overview => "info",
             ContainerTab::Logs => "scroll-text",
             ContainerTab::Terminal => "square-terminal",
+            ContainerTab::Files => "folder",
             ContainerTab::Config => "file-text",
         }
     }
@@ -362,6 +365,12 @@ pub struct ContainerFocus {
     pub terminal_lines: Vec<TerminalEntry>,
     pub terminal_running: bool,
     pub terminal_scroll: ScrollHandle,
+    pub files_input: Entity<TextInput>,
+    pub files_listing: String,
+    pub files_loading: bool,
+    pub files_error: Option<String>,
+    pub files_loaded: bool,
+    pub files_scroll: ScrollHandle,
     pub config_scroll: ScrollHandle,
 }
 
@@ -487,6 +496,15 @@ pub struct TagImageModal {
 }
 
 #[derive(Clone)]
+pub struct ContainerCopyModal {
+    pub id: String,
+    pub name: String,
+    pub container_path: Entity<TextInput>,
+    pub host_path: Entity<TextInput>,
+    pub to_container: bool,
+}
+
+#[derive(Clone)]
 pub struct VolumeBackupModal {
     pub volume: String,
     pub path: Entity<TextInput>,
@@ -605,6 +623,7 @@ pub enum Modal {
     StackDeploy(StackDeployModal),
     Templates(TemplatesModal),
     VolumeBackup(VolumeBackupModal),
+    ContainerCopy(ContainerCopyModal),
     CommitContainer(CommitContainerModal),
     ExportContainer(ExportContainerModal),
     Confirm(ConfirmModal),
@@ -654,6 +673,7 @@ pub struct Whaler {
     pub(crate) selected_containers: HashSet<String>,
     pub(crate) focus: Option<ContainerFocus>,
     pub(crate) terminal_sub: Option<Subscription>,
+    pub(crate) files_sub: Option<Subscription>,
 
     pub(crate) image_filter: ImageFilter,
     pub(crate) updates: HashMap<String, UpdateResult>,
@@ -733,6 +753,7 @@ impl Whaler {
             selected_containers: HashSet::new(),
             focus: None,
             terminal_sub: None,
+            files_sub: None,
             image_filter: ImageFilter::All,
             updates: HashMap::new(),
             updates_scanning: false,

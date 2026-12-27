@@ -212,11 +212,15 @@ static EN: &[(&str, &str)] = &[
         "一键部署 Nginx、PostgreSQL、Redis、Gitea 等常用应用",
         "One-click deploy for Nginx, PostgreSQL, Redis, Gitea, and more",
     ),
+    ("上传文件", "Upload file"),
+    ("上传文件到容器", "Upload file to container"),
+    ("上传文件到容器 {}", "Upload file to container {}"),
     (
         "上次检查：{} · 只读对比本地与远程仓库摘要，不会修改本地镜像",
         "Last checked: {} · read-only digest comparison; local images are never modified",
     ),
     ("上游地址", "Upstream repository"),
+    ("下载文件", "Download file"),
     ("不使用构建缓存", "Do not use build cache"),
     ("不健康", "Unhealthy"),
     ("不支持的容器操作：{}", "Unsupported container action: {}"),
@@ -293,6 +297,8 @@ static EN: &[(&str, &str)] = &[
         "从右侧模板一键启动，或点击「运行容器」从任意镜像创建",
         "Launch from a template on the right, or click \"Run container\" to start from any image",
     ),
+    ("从容器 {} 下载文件", "Download file from container {}"),
+    ("从容器下载文件", "Download file from container"),
     (
         "从宿主机 tar 归档导入镜像",
         "Import an image from a host tar archive",
@@ -368,6 +374,14 @@ static EN: &[(&str, &str)] = &[
     ),
     ("使用 latest 或未固定标签", "Uses latest or an unpinned tag"),
     (
+        "使用引擎 cp 命令把容器内文件或目录复制到宿主机；目录会递归复制，容器可以处于停止状态，归档不会包含挂载卷中的数据。",
+        "Uses the engine cp command to copy a file or directory from the container to the host. Directories are copied recursively; the container may be stopped, and mounted volume data is not included.",
+    ),
+    (
+        "使用引擎 cp 命令把宿主机文件或目录复制到容器内；上传到目录时，容器内目标目录必须已存在，容器可以处于停止状态。",
+        "Uses the engine cp command to copy a host file or directory into the container. The destination directory must already exist when uploading to a directory; the container may be stopped.",
+    ),
+    (
         "使用引擎 export 命令把容器文件系统导出为 tar 归档；挂载卷中的数据不包含在内。相对路径会相对于 Whaler 的当前工作目录。",
         "Uses the engine export command to write the container filesystem as a tar archive; mounted volume data is not included. Relative paths resolve against Whaler's working directory.",
     ),
@@ -376,9 +390,14 @@ static EN: &[(&str, &str)] = &[
         "例如 . 或 /home/user/app",
         "for example . or /home/user/app",
     ),
+    ("例如 /app/config.yaml", "for example /app/config.yaml"),
     (
         "例如 /home/user/backup.tar",
         "for example /home/user/backup.tar",
+    ),
+    (
+        "例如 /home/user/file.txt",
+        "for example /home/user/file.txt",
     ),
     (
         "例如 /home/user/image.tar",
@@ -552,6 +571,7 @@ static EN: &[(&str, &str)] = &[
     ("删除镜像 {}", "Remove image {}"),
     ("刷新", "Refresh"),
     ("刷新与快捷键", "Refresh & shortcuts"),
+    ("刷新列表", "Refresh listing"),
     ("刷新当前引擎", "Refresh current engine"),
     ("刷新详情失败：{}", "Failed to refresh details: {}"),
     ("加入 Pod", "Join Pod"),
@@ -738,6 +758,15 @@ static EN: &[(&str, &str)] = &[
     ),
     ("容器全生命周期", "Full container lifecycle"),
     ("容器内终端", "Container terminal"),
+    ("容器内路径", "Container path"),
+    (
+        "容器内路径，例如 /app/config.yaml",
+        "Container path, for example /app/config.yaml",
+    ),
+    (
+        "容器内路径，例如 /etc 或 /app",
+        "Container path, for example /etc or /app",
+    ),
     ("容器内进程", "Processes in container"),
     (
         "容器列表自上次巡检后发生了变化，评分可能已过期",
@@ -763,6 +792,7 @@ static EN: &[(&str, &str)] = &[
     ("容器已启动", "Container started"),
     ("容器已启动 · ID {}", "Container started · ID {}"),
     ("容器已重命名为 {}", "Container renamed to {}"),
+    ("容器文件", "Container files"),
     (
         "容器文件系统已导出到 {}",
         "Container filesystem exported to {}",
@@ -808,14 +838,25 @@ static EN: &[(&str, &str)] = &[
         "Host .tar path, for example /home/user/image.tar",
     ),
     ("宿主机上的 .tar 文件", ".tar file on the host"),
+    ("宿主机上的文件或目录", "File or directory on the host"),
     ("宿主机上的镜像归档", "Image archive on the host"),
     (
         "宿主机敏感路径 {} 以{}模式挂载进容器。",
         "Host sensitive path {} is mounted into the container in {} mode.",
     ),
+    ("宿主机源路径", "Host source path"),
+    (
+        "宿主机源路径，例如 /home/user/file.txt",
+        "Host source path, for example /home/user/file.txt",
+    ),
     (
         "宿主机的绝对路径 · .tar.gz",
         "Absolute path on the host · .tar.gz",
+    ),
+    ("宿主机目标路径", "Host destination path"),
+    (
+        "宿主机目标路径，例如 /home/user/downloads/",
+        "Host destination path, for example /home/user/downloads/",
     ),
     (
         "宿主机绝对路径，例如 /home/user/volume.tar.gz",
@@ -909,6 +950,8 @@ static EN: &[(&str, &str)] = &[
     ("工作台", "Dashboard"),
     ("工作目录", "Working dir"),
     ("工具", "Tools"),
+    ("已上传 {} 到 {}", "Uploaded {} to {}"),
+    ("已下载 {} 到 {}", "Downloaded {} to {}"),
     ("已从 {} 加载镜像", "Loaded image from {}"),
     ("已从 {} 恢复数据卷 {}", "Restored volume {} from {}"),
     (
@@ -1006,6 +1049,8 @@ static EN: &[(&str, &str)] = &[
     ("应用栈名称无效", "Invalid stack name"),
     ("应用模板", "App templates"),
     ("开发", "Development"),
+    ("开始上传", "Start upload"),
+    ("开始下载", "Start download"),
     ("开始备份", "Start backup"),
     ("开始安全巡检", "Start security audit"),
     ("开始恢复", "Start restore"),
@@ -1263,6 +1308,8 @@ static EN: &[(&str, &str)] = &[
     ("数据卷详情", "Volume details"),
     ("数据卷：{}", "Volumes: {}"),
     ("数据库", "Database"),
+    ("文件", "Files"),
+    ("文件或目录", "File or directory"),
     (
         "文档数据库，默认用户名/密码 whaler，映射 27017 → 27017",
         "Document database, default user/password whaler, maps 27017 → 27017",
@@ -1461,6 +1508,7 @@ static EN: &[(&str, &str)] = &[
         "正在读取容器配置与挂载信息…",
         "Reading container config and mounts…",
     ),
+    ("正在读取目录列表…", "Loading directory listing…"),
     ("正在读取镜像详细信息…", "Reading image details…"),
     ("正在连接 {}…", "Connecting to {}…"),
     ("正在连接…", "Connecting…"),
@@ -1501,6 +1549,7 @@ static EN: &[(&str, &str)] = &[
     ("活动日志", "Activity log"),
     ("浅色", "Light"),
     ("浅色 · 晨雾", "Light · Morning Mist"),
+    ("浏览", "Browse"),
     ("深色", "Dark"),
     ("深色 · 深海夜色", "Dark · Deep Ocean"),
     (
@@ -1634,6 +1683,7 @@ static EN: &[(&str, &str)] = &[
     ),
     ("登录镜像仓库", "Log in to registry"),
     ("监听中", "Listening"),
+    ("目录为空或尚未加载", "Directory is empty or not loaded yet"),
     ("目标容器", "Target container"),
     ("目标数据卷", "Target volume"),
     ("目标网络", "Network"),
@@ -1838,6 +1888,12 @@ static EN: &[(&str, &str)] = &[
         "Enter a host path for the tar archive",
     ),
     ("请填写保存路径", "Enter a save path"),
+    ("请填写容器内路径", "Enter a path inside the container"),
+    ("请填写宿主机源路径", "Enter a source path on the host"),
+    (
+        "请填写宿主机目标路径",
+        "Enter a destination path on the host",
+    ),
     (
         "请填写导出的宿主机文件路径",
         "Enter a host file path for the export",
@@ -1927,6 +1983,10 @@ static EN: &[(&str, &str)] = &[
         "Type a command and press Enter, e.g. uname -a",
     ),
     ("输入命令或页面名称…", "Type a command or page name…"),
+    (
+        "输入容器内路径后点击「浏览」查看文件列表",
+        "Enter a path inside the container and click Browse to view files",
+    ),
     (
         "输入框内使用 Enter 提交、Esc 取消；命令面板支持方向键选择与回车执行",
         "Enter submits and Esc cancels in inputs; the command palette supports arrow keys and Enter",
@@ -2040,6 +2100,10 @@ static EN: &[(&str, &str)] = &[
     (
         "通过 docker CLI 调用，兼容 Docker Context 与远程守护进程",
         "Invokes the docker CLI; works with Docker Contexts and remote daemons",
+    ),
+    (
+        "通过 docker cp / podman cp 在宿主机与容器之间复制文件",
+        "Copy files between host and container via docker cp / podman cp",
     ),
     (
         "通过 podman CLI 调用，原生支持 Pod 与 rootless 容器",

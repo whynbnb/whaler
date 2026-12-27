@@ -406,6 +406,7 @@ impl Whaler {
             ContainerTab::Overview,
             ContainerTab::Logs,
             ContainerTab::Terminal,
+            ContainerTab::Files,
             ContainerTab::Config,
         ] {
             let active = tab == t;
@@ -494,6 +495,7 @@ impl Whaler {
             ContainerTab::Overview => self.render_detail_overview(cx),
             ContainerTab::Logs => self.render_detail_logs(cx),
             ContainerTab::Terminal => self.render_detail_terminal(cx),
+            ContainerTab::Files => self.render_detail_files(cx),
             ContainerTab::Config => self.render_detail_config(cx),
         };
 
@@ -1497,6 +1499,208 @@ impl Whaler {
                                 );
                             })),
                     ),
+            );
+        }
+        card.into_any_element()
+    }
+
+    fn render_detail_files(&self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(focus) = self.focus.as_ref() else {
+            return div().into_any_element();
+        };
+        let input = focus.files_input.clone();
+        let scroll = focus.files_scroll.clone();
+        let cid = focus
+            .detail
+            .as_ref()
+            .map(|d| d.id.clone())
+            .unwrap_or_else(|| focus.id.clone());
+        let name = focus
+            .detail
+            .as_ref()
+            .map(|d| d.name.clone())
+            .unwrap_or_else(|| cid.clone());
+        let listing = focus.files_listing.clone();
+        let loading = focus.files_loading;
+        let error = focus.files_error.clone();
+        let current_path = input.read(cx).value();
+        let cid_download = cid.clone();
+        let name_download = name.clone();
+        let path_download = current_path.clone();
+        let cid_upload = cid.clone();
+        let name_upload = name.clone();
+        let path_upload = current_path.clone();
+
+        let header =
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(10.))
+                .flex_wrap()
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(
+                            div()
+                                .text_size(px(14.))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::text())
+                                .child(t("容器文件")),
+                        )
+                        .child(pill("ls / cp", theme::faint(), theme::surface2())),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(7.))
+                        .flex_wrap()
+                        .child(
+                            btn_secondary_sm("files-download", Some("download"), t("下载文件"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_container_copy_modal(
+                                        cid_download.clone(),
+                                        name_download.clone(),
+                                        false,
+                                        path_download.clone(),
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .child(
+                            btn_secondary_sm("files-upload", Some("upload"), t("上传文件"))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.open_container_copy_modal(
+                                        cid_upload.clone(),
+                                        name_upload.clone(),
+                                        true,
+                                        path_upload.clone(),
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .child(
+                            btn_ghost_sm("files-refresh", Some("rotate-cw"), t("刷新列表"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    let path = this
+                                        .focus
+                                        .as_ref()
+                                        .map(|f| f.files_input.read(cx).value())
+                                        .unwrap_or_else(|| "/".into());
+                                    this.load_container_files(path, cx);
+                                })),
+                        ),
+                );
+
+        let browse = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .flex_1()
+                    .min_w(px(0.))
+                    .h(px(38.))
+                    .px(px(11.))
+                    .rounded(px(9.))
+                    .bg(theme::surface2())
+                    .border_1()
+                    .border_color(theme::border())
+                    .font_family(theme::FONT_MONO)
+                    .text_size(px(12.))
+                    .text_color(theme::text())
+                    .child(icon("folder").size(px(15.)).text_color(theme::faint()))
+                    .child(div().flex_1().min_w(px(0.)).child(input.clone())),
+            )
+            .child(
+                btn_secondary("files-browse", Some("search"), t("浏览")).on_click(cx.listener(
+                    |this, _, _, cx| {
+                        let path = this
+                            .focus
+                            .as_ref()
+                            .map(|f| f.files_input.read(cx).value())
+                            .unwrap_or_else(|| "/".into());
+                        this.load_container_files(path, cx);
+                    },
+                )),
+            );
+
+        let mut card = card_pad()
+            .flex()
+            .flex_col()
+            .gap(px(11.))
+            .w_full()
+            .child(header)
+            .child(browse);
+        let has_error = error.is_some();
+        if let Some(err) = error {
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(9.))
+                    .w_full()
+                    .p(px(11.))
+                    .rounded(px(10.))
+                    .bg(theme::red_soft())
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .text_color(theme::red())
+                    .child(icon("triangle-alert").size(px(15.)).flex_none())
+                    .child(div().flex_1().min_w(px(0.)).child(err))
+                    .child(
+                        btn_ghost_sm("files-retry", Some("rotate-cw"), t("重试")).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                let path = this
+                                    .focus
+                                    .as_ref()
+                                    .map(|f| f.files_input.read(cx).value())
+                                    .unwrap_or_else(|| "/".into());
+                                this.load_container_files(path, cx);
+                            }),
+                        ),
+                    ),
+            );
+        }
+        if loading && listing.is_empty() {
+            card = card.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .py(px(28.))
+                    .text_size(px(12.5))
+                    .text_color(theme::muted())
+                    .child(
+                        icon("loader-circle")
+                            .size(px(16.))
+                            .text_color(theme::accent()),
+                    )
+                    .child(t("正在读取目录列表…")),
+            );
+        } else if listing.is_empty() && !has_error {
+            card = card.child(empty_state(
+                "folder",
+                theme::faint(),
+                t("目录为空或尚未加载"),
+                t("输入容器内路径后点击「浏览」查看文件列表"),
+            ));
+        } else if !listing.is_empty() {
+            card = card.child(
+                div()
+                    .id("detail-files-scroll")
+                    .w_full()
+                    .max_h(px(560.))
+                    .overflow_y_scroll()
+                    .track_scroll(&scroll)
+                    .child(code_block(listing, 11.0)),
             );
         }
         card.into_any_element()

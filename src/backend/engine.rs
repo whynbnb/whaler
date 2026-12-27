@@ -2347,6 +2347,77 @@ pub fn container_top(profile: &Profile, id: &str) -> Result<String, String> {
     Ok(strip_ansi(&out))
 }
 
+/// List a container directory using a non-interactive `ls -la` inside the container.
+pub fn list_container_files(profile: &Profile, id: &str, path: &str) -> Result<String, String> {
+    let path = path.trim();
+    let path = if path.is_empty() { "/" } else { path };
+    let out = run_owned(
+        profile,
+        vec![
+            s("exec"),
+            arg(id),
+            s("sh"),
+            s("-c"),
+            s("ls -la \"$1\""),
+            s("_"),
+            arg(path),
+        ],
+    )?;
+    Ok(strip_ansi(&out))
+}
+
+/// Copy a file or directory from a container to the host (`docker cp`).
+pub fn copy_from_container(
+    profile: &Profile,
+    id: &str,
+    container_path: &str,
+    host_path: &str,
+) -> Result<String, String> {
+    let container_path = container_path.trim();
+    let host_path = host_path.trim();
+    if container_path.is_empty() {
+        return Err(t("请填写容器内路径").into());
+    }
+    if host_path.is_empty() {
+        return Err(t("请填写宿主机目标路径").into());
+    }
+    run_owned(
+        profile,
+        vec![
+            s("cp"),
+            s(format!("{}:{}", id, container_path)),
+            arg(host_path),
+        ],
+    )?;
+    Ok(tf!("已下载 {} 到 {}", container_path, host_path))
+}
+
+/// Copy a host file or directory into a container (`docker cp`).
+pub fn copy_to_container(
+    profile: &Profile,
+    id: &str,
+    host_path: &str,
+    container_path: &str,
+) -> Result<String, String> {
+    let container_path = container_path.trim();
+    let host_path = host_path.trim();
+    if container_path.is_empty() {
+        return Err(t("请填写容器内路径").into());
+    }
+    if host_path.is_empty() {
+        return Err(t("请填写宿主机源路径").into());
+    }
+    run_owned(
+        profile,
+        vec![
+            s("cp"),
+            arg(host_path),
+            s(format!("{}:{}", id, container_path)),
+        ],
+    )?;
+    Ok(tf!("已上传 {} 到 {}", host_path, container_path))
+}
+
 pub fn exec_in_container(profile: &Profile, id: &str, command: &str) -> Result<String, String> {
     let command = command.trim();
     if command.is_empty() {

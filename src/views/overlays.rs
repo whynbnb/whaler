@@ -229,6 +229,7 @@ impl Whaler {
             Modal::StackDeploy(m) => self.render_stack_deploy_modal(m, cx),
             Modal::Templates(_) => self.render_templates_modal(cx),
             Modal::VolumeBackup(m) => self.render_volume_backup_modal(m, cx),
+            Modal::ContainerCopy(m) => self.render_container_copy_modal(m, cx),
             Modal::CommitContainer(m) => self.render_commit_container_modal(m, cx),
             Modal::ExportContainer(m) => self.render_export_container_modal(m, cx),
             Modal::Confirm(m) => self.render_confirm_modal(m, cx),
@@ -1352,6 +1353,111 @@ impl Whaler {
             "tag",
             theme::cyan(),
             500.,
+            body,
+            footer,
+            cx,
+        )
+    }
+
+    fn render_container_copy_modal(
+        &self,
+        m: ContainerCopyModal,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let to_container = m.to_container;
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .w_full()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .p(px(10.))
+                    .rounded(px(9.))
+                    .bg(theme::surface2())
+                    .text_size(px(11.5))
+                    .text_color(theme::muted())
+                    .child(icon("container").size(px(14.)).text_color(theme::faint()))
+                    .child(t("目标容器"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .font_family(theme::FONT_MONO)
+                            .text_color(theme::text())
+                            .child(m.name.clone()),
+                    ),
+            )
+            .child(labeled_field(
+                t("容器内路径"),
+                true,
+                Some(t("文件或目录")),
+                input_box(&m.container_path, true, 38.),
+            ))
+            .child(labeled_field(
+                if to_container {
+                    t("宿主机源路径")
+                } else {
+                    t("宿主机目标路径")
+                },
+                true,
+                Some(t("宿主机上的文件或目录")),
+                input_box(&m.host_path, true, 38.),
+            ))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(px(8.))
+                    .p(px(11.))
+                    .rounded(px(10.))
+                    .bg(theme::blue_soft())
+                    .text_color(theme::blue())
+                    .text_size(px(11.5))
+                    .line_height(px(18.))
+                    .child(icon("info").size(px(14.)).mt(px(2.)).text_color(theme::blue()))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(0.))
+                            .child(if to_container {
+                                t(
+                                    "使用引擎 cp 命令把宿主机文件或目录复制到容器内；上传到目录时，容器内目标目录必须已存在，容器可以处于停止状态。",
+                                )
+                            } else {
+                                t(
+                                    "使用引擎 cp 命令把容器内文件或目录复制到宿主机；目录会递归复制，容器可以处于停止状态，归档不会包含挂载卷中的数据。",
+                                )
+                            }),
+                    ),
+            )
+            .into_any_element();
+        let footer = modal_footer(
+            "copy-cancel",
+            "copy-submit",
+            if to_container {
+                t("开始上传")
+            } else {
+                t("开始下载")
+            },
+            Some(if to_container { "upload" } else { "download" }),
+            false,
+            cx,
+        );
+        modal_shell(
+            if to_container {
+                t("上传文件到容器")
+            } else {
+                t("从容器下载文件")
+            },
+            t("通过 docker cp / podman cp 在宿主机与容器之间复制文件"),
+            "folder",
+            theme::blue(),
+            580.,
             body,
             footer,
             cx,
