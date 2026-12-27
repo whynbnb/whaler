@@ -105,6 +105,18 @@ cargo build
 ./target/debug/whaler
 ```
 
+### Linux 软件包
+
+发布包统一使用应用标识 `me.whynbnb.whaler`（启动器 ID、Wayland `app_id`、AppStream ID 与包名），安装 `whaler` 二进制、桌面入口、AppStream 元数据与 `hicolor` 图标，适配 KDE Plasma、GNOME、XFCE 等 freedesktop 桌面环境。
+
+| 格式 | 安装 / 运行 |
+| --- | --- |
+| AppImage | `chmod +x me.whynbnb.whaler-0.1.0-x86_64.AppImage && ./me.whynbnb.whaler-0.1.0-x86_64.AppImage` |
+| Debian / Ubuntu（`.deb`） | `sudo apt install ./me.whynbnb.whaler_0.1.0-1_amd64.deb` |
+| Arch / EndeavourOS（pacman） | `sudo pacman -U me.whynbnb.whaler-0.1.0-1-x86_64.pkg.tar.zst` |
+
+运行 `scripts/package-linux.sh` 可在 `dist/` 中一次生成三种格式（也可传入 `appimage`、`deb` 或 `pacman` 单独构建）。脚本需要 `cargo`、`ar`/`tar` 以及构建 pacman 包所需的 `makepkg`；缺少 `appimagetool` 时会自动下载到 `~/.cache/whaler-packaging`。Windows 与 macOS 打包目前以模板形式预留在 [`packaging/windows/`](packaging/windows/README.md) 与 [`packaging/macos/`](packaging/macos/README.md)，尚未实际构建。
+
 ### 首次启动
 1. Whaler 默认从 **Local Docker** 配置开始（或上次使用的连接）。
 2. 引擎可达时，工作台会加载容器、镜像、数据卷、网络、资源统计与磁盘占用；不可达时会显示离线卡片，包含引擎错误信息、重试与连接设置入口。

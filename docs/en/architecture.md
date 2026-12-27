@@ -58,15 +58,23 @@ Non-goals for v0.1.0 include embedded PTY terminals, Compose file parsing/deploy
 ├── assets/
 │   ├── fonts/                # IBM Plex Sans (Regular/SemiBold/Italic), JetBrains Mono (Regular/Bold)
 │   ├── icons/                # Lucide SVGs + whale.svg
-│   ├── linux/                # whaler.desktop + hicolor icon theme
+│   ├── linux/                # me.whynbnb.whaler .desktop + metainfo.xml + hicolor icon theme
 │   ├── app-icon.png          # 1024 px master app icon (PNG/ICO/ICNS siblings)
 │   └── app-icon-256.png      # Embedded app icon (in-app brand mark + X11 window icon)
 ├── docs/                     # Bilingual documentation, images/hero.png, and screenshots
-├── scripts/install-linux.sh  # User-level Linux install: binary, desktop entry, icon theme
+├── packaging/
+│   ├── arch/PKGBUILD         # me.whynbnb.whaler Arch package recipe
+│   ├── appimage/AppRun       # AppImage launcher script
+│   ├── deb/                  # postinst/postrm maintainer scripts
+│   ├── windows/              # Reserved Win32 resource template (not built yet)
+│   └── macos/                # Reserved Info.plist bundle template (not built yet)
+├── scripts/
+│   ├── install-linux.sh      # User-level Linux install: binary, desktop entry, metainfo, icons
+│   └── package-linux.sh      # Builds AppImage, .deb, and pacman package into dist/
 ├── tests/live_engines.rs     # Ignored live Docker/Podman smoke tests
 └── src/
     ├── main.rs               # Logging, asset source, key bindings, window creation, boot
-    ├── lib.rs                # Library module exports (enables unit/integration tests)
+    ├── lib.rs                # APP_ID/APP_NAME constants + library module exports
     ├── app.rs                # Whaler state, Page/Modal/Drawer/Toast models, root Render impl
     ├── actions.rs            # All state transitions, async tasks, streams, refresh logic
     ├── assets.rs             # AssetSource, embedded fonts/app icon, icon() helper (data-first SVG)
@@ -281,7 +289,7 @@ Clickable elements always carry an explicit `.id(...)` (GPUI requires an id for 
 - **Asset source:** `Assets` implements `AssetSource` and returns embedded bytes for icon paths. The `icon(name)` helper prefers `gpui::svg().data(bytes)` (rendering directly from bytes) and falls back to `svg().path(...)`; it also applies `.flex_none().text_color(theme::text())`.
 - **Why explicit `text_color` matters:** GPUI’s `Svg` element reads `style.text.color` from its **own** resolved style when painting; icon color is not inherited from a parent `div().text_color(...)` the way text is. `icon()` therefore sets a default color, and call sites use `.text_color(color)` on the `Svg` (or rely on the neutral default for decorative icons). When adding an icon inside a colored tile/button, call `icon(name).size(...).text_color(color)`.
 - **Icon format:** Lucide icons in `assets/icons` are generated with `stroke="#000000"` and `fill="none"`, rendered as alpha masks and tinted by GPUI. The whale mark is a Twemoji SVG used the same way (dashboard watermark). Monochrome alpha masks mean only silhouette matters; multi-color SVGs will render as single-color masks.
-- **Application icon:** `assets/app-icon-256.png` is embedded as `APP_ICON_ASSET` (`branding/app-icon.png`) for the `img()`-based `brand_mark` and decoded by `assets::window_icon()` into an RGBA buffer passed to `WindowOptions.icon` (X11 `_NET_WM_ICON`). Wayland ignores that field; the compositor maps `app_id = "whaler"` to the installed `whaler.desktop` and its `hicolor` icons. `assets/app-icon.png` is the 1024 px master; `.ico`, `.icns`, and `assets/linux/icons/hicolor/` are generated from it.
+- **Application icon and identity:** `assets/app-icon-256.png` is embedded as `APP_ICON_ASSET` (`branding/app-icon.png`) for the `img()`-based `brand_mark` and decoded by `assets::window_icon()` into an RGBA buffer passed to `WindowOptions.icon` (X11 `_NET_WM_ICON`). Wayland ignores that field; the compositor maps `app_id = "me.whynbnb.whaler"` to the installed `me.whynbnb.whaler.desktop` and its `hicolor` icons (`me.whynbnb.whaler.png`, 16–512 px). `src/lib.rs` defines `APP_ID = "me.whynbnb.whaler"` and `APP_NAME = "Whaler"`; `main.rs` uses them for `WindowOptions.app_id` and `cx.set_app_identity(APP_ID, APP_NAME)` (Windows AUMID). `assets/app-icon.png` is the 1024 px master; `.ico`, `.icns`, and `assets/linux/icons/hicolor/` are generated from it. `assets/linux/me.whynbnb.whaler.metainfo.xml` provides AppStream metadata (validated with `appstreamcli validate --no-net`).
 - **Fonts:** `assets.rs` embeds IBM Plex Sans Regular/SemiBold/Italic and JetBrains Mono Regular using `include_bytes!`. `load_fonts(cx)` calls `cx.text_system().add_fonts(...)` once in `main`. CJK glyphs rely on the OS font fallback; no CJK font is bundled.
 - **Theme:** two runtime-switchable palettes (“Deep Ocean” dark and “Morning Mist” light) plus Follow system; see [5.3](#53-theme-and-design-tokens).
 

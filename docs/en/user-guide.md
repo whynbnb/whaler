@@ -63,9 +63,21 @@ Build profiles:
 
 The first build compiles GPUI and its renderer stack and can take several minutes. The window opens at 1520×960 logical pixels with a minimum size of 1320×800.
 
-### 1.3 Installing on Linux desktops (optional)
+### 1.3 Installing on Linux desktops
 
-`cargo install --path .` installs the `whaler` binary into Cargo’s bin directory. For desktop integration, run `scripts/install-linux.sh` (after `cargo build --release`): it installs the binary to `~/.local/bin`, registers the `whaler.desktop` launcher, and installs the `hicolor` icon theme used by the window/taskbar icon. On X11 the window also receives the icon directly; on Wayland the compositor maps `app_id = whaler` through `whaler.desktop`. Distribution packages are not provided yet. Make sure the launcher’s `PATH` includes `docker` and/or `podman`.
+Whaler uses the reverse-DNS application identifier **`me.whynbnb.whaler`** everywhere: package name, `me.whynbnb.whaler.desktop`, AppStream metainfo ID, `hicolor` icon name, Wayland `app_id`, X11 `WM_CLASS`/`StartupWMClass`, Windows AUMID, and the macOS bundle identifier.
+
+Release formats built by `scripts/package-linux.sh` into `dist/`:
+
+| Format | File | Install / run |
+| --- | --- | --- |
+| AppImage | `me.whynbnb.whaler-0.1.0-x86_64.AppImage` | `chmod +x` then execute directly; self-contained AppDir with `AppRun` |
+| Debian / Ubuntu | `me.whynbnb.whaler_0.1.0-1_amd64.deb` | `sudo apt install ./me.whynbnb.whaler_0.1.0-1_amd64.deb` |
+| Arch / EndeavourOS | `me.whynbnb.whaler-0.1.0-1-x86_64.pkg.tar.zst` | `sudo pacman -U me.whynbnb.whaler-0.1.0-1-x86_64.pkg.tar.zst` |
+
+Packages install `/usr/bin/whaler`, `/usr/share/applications/me.whynbnb.whaler.desktop`, `/usr/share/metainfo/me.whynbnb.whaler.metainfo.xml`, and `hicolor` icons (`16`–`512` px) as `me.whynbnb.whaler.png`. This gives KDE Plasma, GNOME, XFCE, and other freedesktop desktops the launcher entry, menu/search metadata, and taskbar/window icon. On X11 the window also receives the icon directly through `WindowOptions.icon`; on Wayland the compositor matches `app_id = me.whynbnb.whaler` to the desktop file. There is no tray icon, autostart entry, or file association. Make sure the launcher’s `PATH` includes `docker` and/or `podman`.
+
+For a per-user install without root, run `scripts/install-linux.sh` after `cargo build --release`: it installs `~/.local/bin/whaler`, `~/.local/share/applications/me.whynbnb.whaler.desktop` (with an absolute `Exec`), `~/.local/share/metainfo/me.whynbnb.whaler.metainfo.xml`, and the hicolor icon theme, and removes the legacy `whaler.desktop`/`whaler.png` entries. `cargo install --path .` alone still installs only the binary into Cargo’s bin directory.
 
 ---
 

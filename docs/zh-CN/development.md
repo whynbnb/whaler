@@ -223,7 +223,7 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 - `assets.rs` 引入生成的代码，实现 `AssetSource`，并提供 `icon(name) -> Svg`。`icon()` 找到字节时使用 `svg().data(bytes)`，否则回退到 `svg().path(path)`；同时设置 `.flex_none().text_color(theme::text())`。
 - **着色规则：** 必须直接在 `Svg` 上链式 `.text_color(color)`（或接受默认中性色），不要依赖父级 `text_color` 为图标着色。这是 GPUI `Svg` 的行为，而不是设计选择。
 - **SVG 形态：** 图标作为 alpha 蒙版渲染后着色，请使用单色轮廓；Lucide 图标为黑色描边、无填充。鲸鱼标志是一个多色 Twemoji 剪影，渲染为蒙版。
-- **应用图标：** `assets/app-icon.png`（1024 px 母版）、`assets/app-icon-256.png`（在 `assets.rs` 中通过 `include_bytes!` 内嵌）、`assets/app-icon.ico`、`assets/app-icon.icns`，以及 `assets/linux/icons/hicolor/<size>x<size>/apps/whaler.png`。`brand_mark` 用 `img()` 显示内嵌 PNG；X11 下 `WindowOptions.icon` 接收 `assets::window_icon()` 解码的 RGBA。Wayland 下图标来自 `assets/linux/whaler.desktop` 与 `scripts/install-linux.sh` 安装的 hicolor 主题。
+- **应用图标与标识：** `assets/app-icon.png`（1024 px 母版）、`assets/app-icon-256.png`（在 `assets.rs` 中通过 `include_bytes!` 内嵌）、`assets/app-icon.ico`、`assets/app-icon.icns`，以及 `assets/linux/icons/hicolor/<size>x<size>/apps/me.whynbnb.whaler.png`。`brand_mark` 用 `img()` 显示内嵌 PNG；X11 下 `WindowOptions.icon` 接收 `assets::window_icon()` 解码的 RGBA。Wayland、X11 `WM_CLASS`、桌面启动器、软件包、Windows AUMID 与 macOS bundle 统一使用 `src/lib.rs` 中的 `APP_ID`（`me.whynbnb.whaler`）。Linux 元数据位于 `assets/linux/me.whynbnb.whaler.desktop`（已通过 `desktop-file-validate`）与 `assets/linux/me.whynbnb.whaler.metainfo.xml`（已通过 `appstreamcli validate --no-net`）。
 - 现有图标名以字符串字面量出现在视图中，编译期不会检查名称是否存在。缺失名称会回退到 `svg().path(...)`，而 `Assets` 对其返回空字节，因此图标会静默不显示。新增图标时请仔细核对名称。
 
 ### 字体
@@ -320,7 +320,18 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 | 配置位置 | `~/.config/whaler/config.json`（通过 `dirs`） | `~/Library/Application Support/whaler/config.json` | `%APPDATA%\whaler\config.json` |
 | 系统主题/语言 | `window.appearance()`（Wayland 经 XDG portal，X11 回退）与 `sys-locale`（`LANG` 等） | `NSAppearance` + macOS locale（`sys-locale`）；跟随系统未实机验证 | GPUI 窗口外观 + Windows locale（`sys-locale`）；未实机验证 |
 | 字体 | 需要系统 CJK 回退字体 | 系统 CJK 回退字体（PingFang 等）；未验证 | 系统 CJK 回退字体（微软雅黑等）；未验证 |
-| 打包 | 无（纯二进制） | 无（没有 `.app` 包） | 无（除 GPUI 默认 manifest 外没有安装器） |
+| 打包 | 通过 `scripts/package-linux.sh` 生成 AppImage、`.deb`、pacman 包；用户级 `scripts/install-linux.sh`；AppStream + hicolor + 桌面入口 | 预留模板 `packaging/macos/Info.plist`；尚无 `.app`/DMG 构建 | 预留模板 `packaging/windows/whaler.rc`；尚无安装器/manifest 构建 |
+
+### Linux 软件包构建
+
+发布产物由 `scripts/package-linux.sh [all|appimage|deb|pacman ...]` 生成到 `dist/`（已加入 git 忽略）：
+
+- **应用标识：** `me.whynbnb.whaler` 在 `src/lib.rs` 中定义为 `APP_ID`，必须与 `assets/linux/me.whynbnb.whaler.desktop`、`assets/linux/me.whynbnb.whaler.metainfo.xml`、hicolor 图标名、`packaging/arch/PKGBUILD`、deb 的 `Package` 字段、Windows AUMID（`cx.set_app_identity`）以及 macOS bundle identifier 保持一致。
+- **AppImage：** 基于 release 二进制与 `packaging/appimage/AppRun` 组装；`appimagetool` 依次从 `APPIMAGETOOL`、`PATH` 获取，否则下载到 `~/.cache/whaler-packaging`，并通过 `APPIMAGE_EXTRACT_AND_RUN=1` 运行（无需 FUSE）。
+- **Deb：** 直接用 `tar` + `ar` 组装（无需 `dpkg-deb`），安装 `/usr/bin/whaler`、桌面入口、AppStream 元数据、hicolor 图标与 `copyright`；`packaging/deb/postinst`/`postrm` 刷新桌面/图标/AppStream 缓存。`libc6 (>= …)` 依赖通过 `objdump` 从二进制的实际 GLIBC 符号版本推导。
+- **pacman：** `packaging/arch/PKGBUILD`（包名 `me.whynbnb.whaler`）从工作树源码归档（含已跟踪与未跟踪文件，排除忽略项）通过 `makepkg --cleanbuild` 构建；脚本会按 `Cargo.toml`/`PKGREL` 重写 `pkgver`/`pkgrel`。
+- **可移植二进制：** deb/AppImage 的 glibc 下限取决于所打包的二进制。在滚动发行版（例如 glibc 2.44 的 Arch）上构建会抬高 deb 的 `libc6` 下限并限制 AppImage 兼容性。如需广泛兼容的 deb/AppImage，请在较旧基线（例如 Ubuntu 24.04，glibc 2.39）上构建二进制，并把 `WHALER_BIN=/path/to/whaler` 传给 `scripts/package-linux.sh`；pacman 包始终在本地从源码构建。
+- **Windows/macOS：** 模板预留在 `packaging/windows/`（`whaler.rc`）与 `packaging/macos/`（`Info.plist`），尚未实际构建或验证。
 
 ### 发布前清单
 
@@ -333,6 +344,8 @@ cargo test --lib registry::tests::live_registry_lookup -- --ignored
 - [ ] 更新版本引用（`Cargo.toml`；`APP_VERSION` 由 `CARGO_PKG_VERSION` 派生；文档）
 - [ ] 不残留测试容器、Pod、`~/.config/whaler` 测试配置或临时日志
 - [ ] `cargo build --release` 成功，并在全新配置下能启动
+- [ ] `desktop-file-validate assets/linux/me.whynbnb.whaler.desktop` 与 `appstreamcli validate --no-net assets/linux/me.whynbnb.whaler.metainfo.xml` 通过
+- [ ] `scripts/package-linux.sh` 在 `dist/` 生成 AppImage、`.deb` 与 `.pkg.tar.zst`，且各包安装/启动后带有 `me.whynbnb.whaler` 桌面入口与图标
 
 仓库目前尚未包含 CI 工作流。最小流水线可在 Linux 上运行 `cargo fmt --check`、`cargo check`、`cargo test --lib`（可选增加 macOS/Windows 构建任务）。真实引擎测试应保持手动触发，在自托管/特权 runner 或发布前人工执行。
 

@@ -63,9 +63,21 @@ cargo run --release
 
 首次构建需要编译 GPUI 及其渲染栈，可能耗时数分钟。窗口默认大小为 1520×960 逻辑像素，最小 1320×800，使用系统原生窗口装饰。
 
-### 1.3 Linux 桌面安装（可选）
+### 1.3 Linux 桌面安装
 
-`cargo install --path .` 会把 `whaler` 二进制安装到 Cargo 的 bin 目录。如需桌面集成，可在 `cargo build --release` 后运行 `scripts/install-linux.sh`：脚本会把二进制安装到 `~/.local/bin`、注册 `whaler.desktop` 启动器，并安装供窗口/任务栏图标使用的 `hicolor` 图标主题。X11 下窗口还会直接设置图标；Wayland 下由合成器通过 `app_id = whaler` 与 `whaler.desktop` 关联图标。目前仍不提供发行版软件包。请确保启动器可见的 `PATH` 中包含 `docker` 和 / 或 `podman`。
+Whaler 在所有位置统一使用反向域名应用标识 **`me.whynbnb.whaler`**：包名、`me.whynbnb.whaler.desktop`、AppStream 元数据 ID、`hicolor` 图标名、Wayland `app_id`、X11 `WM_CLASS`/`StartupWMClass`、Windows AUMID 以及 macOS bundle identifier。
+
+`scripts/package-linux.sh` 会在 `dist/` 中生成以下发布格式：
+
+| 格式 | 文件 | 安装 / 运行 |
+| --- | --- | --- |
+| AppImage | `me.whynbnb.whaler-0.1.0-x86_64.AppImage` | `chmod +x` 后直接运行；内置 AppDir 与 `AppRun` |
+| Debian / Ubuntu | `me.whynbnb.whaler_0.1.0-1_amd64.deb` | `sudo apt install ./me.whynbnb.whaler_0.1.0-1_amd64.deb` |
+| Arch / EndeavourOS | `me.whynbnb.whaler-0.1.0-1-x86_64.pkg.tar.zst` | `sudo pacman -U me.whynbnb.whaler-0.1.0-1-x86_64.pkg.tar.zst` |
+
+软件包安装 `/usr/bin/whaler`、`/usr/share/applications/me.whynbnb.whaler.desktop`、`/usr/share/metainfo/me.whynbnb.whaler.metainfo.xml`，以及命名为 `me.whynbnb.whaler.png` 的 `hicolor` 图标（`16`–`512` px）。这样 KDE Plasma、GNOME、XFCE 等 freedesktop 桌面环境都能获得启动器入口、菜单/搜索元数据与窗口/任务栏图标。X11 下窗口还会通过 `WindowOptions.icon` 直接设置图标；Wayland 下合成器通过 `app_id = me.whynbnb.whaler` 匹配桌面文件。不提供托盘图标、开机自启或文件关联。请确保启动器可见的 `PATH` 中包含 `docker` 和 / 或 `podman`。
+
+如不需要 root 权限，可在 `cargo build --release` 后运行 `scripts/install-linux.sh` 进行当前用户级安装：它会安装 `~/.local/bin/whaler`、使用绝对 `Exec` 路径的 `~/.local/share/applications/me.whynbnb.whaler.desktop`、`~/.local/share/metainfo/me.whynbnb.whaler.metainfo.xml` 与 hicolor 图标主题，并清理旧的 `whaler.desktop`/`whaler.png` 入口。单独执行 `cargo install --path .` 仍只会把二进制安装到 Cargo 的 bin 目录。
 
 ---
 

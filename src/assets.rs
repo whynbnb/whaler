@@ -45,7 +45,8 @@ pub fn load_fonts(cx: &gpui::App) {
 }
 
 /// Decode the embedded app icon for the native window icon (X11 `_NET_WM_ICON`).
-/// Wayland compositors map `app_id = "whaler"` to `whaler.desktop` instead.
+/// Wayland compositors map `app_id = "me.whynbnb.whaler"` to
+/// `me.whynbnb.whaler.desktop` instead.
 pub fn window_icon() -> Option<std::sync::Arc<image::RgbaImage>> {
     match image::load_from_memory_with_format(APP_ICON_PNG, image::ImageFormat::Png) {
         Ok(icon) => Some(std::sync::Arc::new(icon.to_rgba8())),

@@ -58,15 +58,23 @@ v0.1.0 的非目标包括嵌入式 PTY 终端、Compose 文件解析与部署、
 ├── assets/
 │   ├── fonts/                # IBM Plex Sans（Regular/SemiBold/Italic）、JetBrains Mono（Regular/Bold）
 │   ├── icons/                # Lucide SVG 与 whale.svg
-│   ├── linux/                # whaler.desktop 与 hicolor 图标主题
+│   ├── linux/                # me.whynbnb.whaler .desktop + metainfo.xml + hicolor 图标主题
 │   ├── app-icon.png          # 1024 px 应用图标母版（另有 ICO/ICNS）
 │   └── app-icon-256.png      # 内嵌应用图标（界面品牌标志 + X11 窗口图标）
 ├── docs/                     # 双语文档、images/hero.png 与截图
-├── scripts/install-linux.sh  # Linux 用户级安装：二进制、桌面入口与图标主题
+├── packaging/
+│   ├── arch/PKGBUILD         # me.whynbnb.whaler 的 Arch 打包配方
+│   ├── appimage/AppRun       # AppImage 启动脚本
+│   ├── deb/                  # postinst/postrm 维护脚本
+│   ├── windows/              # 预留 Win32 资源模板（尚未构建）
+│   └── macos/                # 预留 Info.plist bundle 模板（尚未构建）
+├── scripts/
+│   ├── install-linux.sh      # Linux 用户级安装：二进制、桌面入口、元数据与图标
+│   └── package-linux.sh      # 在 dist/ 中构建 AppImage、.deb 与 pacman 包
 ├── tests/live_engines.rs     # 默认忽略的真实 Docker/Podman 集成冒烟测试
 └── src/
     ├── main.rs               # 日志、资源源、快捷键、窗口创建与启动
-    ├── lib.rs                # 库模块导出（供单元/集成测试使用）
+    ├── lib.rs                # APP_ID/APP_NAME 常量与库模块导出
     ├── app.rs                # Whaler 状态、Page/Modal/Drawer/Toast 模型、根 Render 实现
     ├── actions.rs            # 全部状态迁移、异步任务、流与刷新逻辑
     ├── assets.rs             # AssetSource、内嵌字体/应用图标、icon() 辅助（优先直接使用数据）
@@ -281,7 +289,7 @@ PullAllUpdates(Vec<String>)
 - **资源源：** `Assets` 实现 `AssetSource`，按图标路径返回内嵌字节。`icon(name)` 优先使用 `gpui::svg().data(bytes)` 直接渲染字节，找不到时才回退到 `svg().path(...)`；同时附加 `.flex_none().text_color(theme::text())`。
 - **为什么必须显式设置 `text_color`：** GPUI 的 `Svg` 元素在绘制时读取的是**自身**解析样式中的 `style.text.color`，并不像文本那样从父级 `div().text_color(...)` 继承。因此 `icon()` 提供了默认颜色，调用方需要在 `Svg` 上链式 `.text_color(color)`（装饰性图标可使用中性默认色）。在彩色图标块或按钮中新增图标时，请写成 `icon(name).size(...).text_color(color)`。
 - **图标格式：** `assets/icons` 中的 Lucide 图标以 `stroke="#000000"` 与 `fill="none"` 提供，由 GPUI 渲染为 alpha 蒙版后着色。鲸鱼标志是同样处理的 Twemoji SVG（用于工作台背景水印）。因为使用单色 alpha 蒙版，只有轮廓有效，多色 SVG 会被渲染成单色。
-- **应用图标：** `assets/app-icon-256.png` 以 `APP_ICON_ASSET`（`branding/app-icon.png`）内嵌，供基于 `img()` 的 `brand_mark` 显示，并由 `assets::window_icon()` 解码为 RGBA 传入 `WindowOptions.icon`（X11 `_NET_WM_ICON`）。Wayland 忽略该字段；合成器通过 `app_id = "whaler"` 关联已安装的 `whaler.desktop` 与其 `hicolor` 图标。`assets/app-icon.png` 为 1024 px 母版，`.ico`、`.icns` 与 `assets/linux/icons/hicolor/` 均由它生成。
+- **应用图标与身份标识：** `assets/app-icon-256.png` 以 `APP_ICON_ASSET`（`branding/app-icon.png`）内嵌，供基于 `img()` 的 `brand_mark` 显示，并由 `assets::window_icon()` 解码为 RGBA 传入 `WindowOptions.icon`（X11 `_NET_WM_ICON`）。Wayland 忽略该字段；合成器通过 `app_id = "me.whynbnb.whaler"` 关联已安装的 `me.whynbnb.whaler.desktop` 与其 `hicolor` 图标（`me.whynbnb.whaler.png`，16–512 px）。`src/lib.rs` 定义 `APP_ID = "me.whynbnb.whaler"` 与 `APP_NAME = "Whaler"`；`main.rs` 用它们设置 `WindowOptions.app_id` 与 `cx.set_app_identity(APP_ID, APP_NAME)`（Windows AUMID）。`assets/app-icon.png` 为 1024 px 母版，`.ico`、`.icns` 与 `assets/linux/icons/hicolor/` 均由它生成。`assets/linux/me.whynbnb.whaler.metainfo.xml` 提供 AppStream 元数据（已通过 `appstreamcli validate --no-net` 验证）。
 - **字体：** `assets.rs` 通过 `include_bytes!` 内嵌 IBM Plex Sans Regular/SemiBold/Italic 与 JetBrains Mono Regular/Bold；`load_fonts(cx)` 在 `main` 中调用一次 `cx.text_system().add_fonts(...)`。中文字形依赖操作系统字体回退，不内置 CJK 字体。
 - **主题：** 提供可运行时切换的两套色板（深色“深海夜色”与浅色“晨雾”）以及跟随系统，见[5.3](#53-主题与设计-token)。
 

@@ -14,6 +14,7 @@ Welcome to the Whaler documentation. This index is the English entry point; the 
 | Item | Value |
 | --- | --- |
 | Application | Whaler — Container Cockpit |
+| Application ID | `me.whynbnb.whaler` |
 | Version | 0.1.0 |
 | Built with | Rust (edition 2024), GPUI 0.3, GPUI Platform 0.3 |
 | Engines | Docker CLI, Podman CLI (local or remote connections) |

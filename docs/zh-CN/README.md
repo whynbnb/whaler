@@ -14,6 +14,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 应用名称 | Whaler — Container Cockpit |
+| 应用标识 | `me.whynbnb.whaler` |
 | 版本 | 0.1.0 |
 | 技术栈 | Rust（edition 2024）、GPUI 0.3、GPUI Platform 0.3 |
 | 支持引擎 | Docker CLI、Podman CLI（本地或远程连接） |

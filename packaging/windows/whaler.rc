@@ -1,0 +1,32 @@
+// Reserved Windows resource template for Whaler.
+// Embed this with rc.exe / windres (or the `embed-resource` crate in build.rs)
+// so the executable carries icon resource ID 1 (GPUI loads ID 1 at startup).
+// Copy or reference assets/app-icon.ico relative to this file.
+
+1 ICON "../../assets/app-icon.ico"
+
+1 VERSIONINFO
+FILEVERSION 0,1,0,0
+PRODUCTVERSION 0,1,0,0
+FILEOS 0x40004
+FILETYPE 0x1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "0x574859"
+            VALUE "FileDescription", "Whaler - Container Cockpit"
+            VALUE "FileVersion", "0.1.0"
+            VALUE "InternalName", "whaler"
+            VALUE "LegalCopyright", "Apache-2.0"
+            VALUE "OriginalFilename", "whaler.exe"
+            VALUE "ProductName", "Whaler"
+            VALUE "ProductVersion", "0.1.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

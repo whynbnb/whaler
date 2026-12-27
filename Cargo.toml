@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 description = "Whaler — a polished, multi-engine Docker & Podman desktop cockpit built with GPUI"
 license = "Apache-2.0"
+authors = ["0x574859 <Hex574859@outlook.com>"]
+repository = "https://github.com/whynbnb/whaler"
 
 [dependencies]
 gpui = "0.3.0"

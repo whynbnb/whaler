@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>me.whynbnb.whaler</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <name>Whaler</name>
+  <summary>Container cockpit for Docker and Podman</summary>
+  <summary xml:lang="zh-CN">Docker / Podman 双引擎桌面容器工作台</summary>
+  <description>
+    <p>
+      Whaler is a cross-platform desktop container cockpit for Docker and Podman,
+      built with Rust and GPUI. It manages local and remote engines side by side:
+      containers, images, volumes, networks, Compose stacks, Podman pods, live logs,
+      a built-in command terminal, security auditing, an image update radar, and a
+      cleanup center.
+    </p>
+    <ul>
+      <li>Dual Docker and Podman profiles with custom and remote connections</li>
+      <li>Live CPU/memory charts, follow-mode logs, and an event timeline</li>
+      <li>Compose stacks, Podman pods, cleanup center, and launch presets</li>
+      <li>Static security audit with scoring and an image update radar</li>
+      <li>Dark, light, and follow-system themes plus Chinese and English UI</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">me.whynbnb.whaler.desktop</launchable>
+  <provides>
+    <binary>whaler</binary>
+  </provides>
+  <url type="homepage">https://github.com/whynbnb/whaler</url>
+  <url type="bugtracker">https://github.com/whynbnb/whaler/issues</url>
+  <developer id="me.whynbnb">
+    <name>whynbnb</name>
+  </developer>
+  <categories>
+    <category>Development</category>
+    <category>System</category>
+  </categories>
+  <keywords>
+    <keyword>container</keyword>
+    <keyword>docker</keyword>
+    <keyword>podman</keyword>
+    <keyword>compose</keyword>
+    <keyword>desktop</keyword>
+  </keywords>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Dashboard</caption>
+      <image>https://raw.githubusercontent.com/whynbnb/whaler/main/docs/screenshots/dashboard.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="0.1.0" date="2026-12-27"/>
+  </releases>
+  <content_rating type="oars-1.1"/>
+</component>

@@ -223,7 +223,7 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 - `assets.rs` includes the generated file, implements `AssetSource`, and provides `icon(name) -> Svg`. `icon()` uses `svg().data(bytes)` when found, otherwise `svg().path(path)`; it sets `.flex_none().text_color(theme::text())`.
 - **Tint rule:** set `.text_color(color)` directly on the `Svg` (or accept the default neutral color). Do not rely on a parent’s `text_color` to tint an icon. This is a GPUI `Svg` behavior, not a design choice.
 - **SVG shape:** icons are rendered as alpha masks and tinted. Use monochrome silhouettes; Lucide icons use a black stroke with no fill. The whale mark is a multi-color Twemoji silhouette rendered as a mask.
-- **Application icon:** `assets/app-icon.png` (1024 px master), `assets/app-icon-256.png` (embedded via `include_bytes!` in `assets.rs`), `assets/app-icon.ico`, `assets/app-icon.icns`, and `assets/linux/icons/hicolor/<size>x<size>/apps/whaler.png`. `brand_mark` renders the embedded PNG with `img()`; `WindowOptions.icon` receives the decoded RGBA from `assets::window_icon()` on X11. On Wayland the icon comes from `assets/linux/whaler.desktop` plus the hicolor theme installed by `scripts/install-linux.sh`.
+- **Application icon and ID:** `assets/app-icon.png` (1024 px master), `assets/app-icon-256.png` (embedded via `include_bytes!` in `assets.rs`), `assets/app-icon.ico`, `assets/app-icon.icns`, and `assets/linux/icons/hicolor/<size>x<size>/apps/me.whynbnb.whaler.png`. `brand_mark` renders the embedded PNG with `img()`; `WindowOptions.icon` receives the decoded RGBA from `assets::window_icon()` on X11. Wayland, X11 `WM_CLASS`, desktop launchers, packages, Windows AUMID, and the macOS bundle all share `APP_ID` (`me.whynbnb.whaler`, defined in `src/lib.rs`). Linux metadata lives in `assets/linux/me.whynbnb.whaler.desktop` (validated with `desktop-file-validate`) and `assets/linux/me.whynbnb.whaler.metainfo.xml` (validated with `appstreamcli validate --no-net`).
 - Existing icon names are referenced as string literals in views; there is no compile-time check that a name exists. A missing name falls back to `svg().path(...)`, which returns no bytes from `Assets`, so the icon silently renders nothing. Double-check names when adding icons.
 
 ### Fonts
@@ -320,7 +320,18 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 | Config location | `~/.config/whaler/config.json` (via `dirs`) | `~/Library/Application Support/whaler/config.json` | `%APPDATA%\whaler\config.json` |
 | System theme/locale | `window.appearance()` (XDG portal on Wayland; X11 fallback) and `sys-locale` (`LANG` etc.) | `NSAppearance` + macOS locale via `sys-locale`; follow-system untested on hardware | GPUI window appearance + Windows locale via `sys-locale`; untested on hardware |
 | Fonts | System CJK fallback needed | System CJK fallback (PingFang etc.); untested | System CJK fallback (Microsoft YaHei etc.); untested |
-| Packaging | None (plain binary) | None (no `.app` bundle) | None (no installer/manifest beyond GPUI’s default) |
+| Packaging | AppImage, `.deb`, pacman packages via `scripts/package-linux.sh`; user-level `scripts/install-linux.sh`; AppStream + hicolor + desktop entry | Reserved template in `packaging/macos/Info.plist`; no `.app`/DMG build yet | Reserved template in `packaging/windows/whaler.rc`; no installer/manifest build yet |
+
+### Linux packaging
+
+Release artifacts are built by `scripts/package-linux.sh [all|appimage|deb|pacman ...]` into `dist/` (git-ignored):
+
+- **Application ID:** `me.whynbnb.whaler` is defined once as `APP_ID` in `src/lib.rs` and must match `assets/linux/me.whynbnb.whaler.desktop`, `assets/linux/me.whynbnb.whaler.metainfo.xml`, the hicolor icon name, `packaging/arch/PKGBUILD`, the deb `Package` field, the Windows AUMID (`cx.set_app_identity`), and the macOS bundle identifier.
+- **AppImage:** staged from the release binary with `packaging/appimage/AppRun`; `appimagetool` is taken from `APPIMAGETOOL`, `PATH`, or downloaded to `~/.cache/whaler-packaging` and run with `APPIMAGE_EXTRACT_AND_RUN=1` (no FUSE required).
+- **Deb:** assembled with `tar` + `ar` (no `dpkg-deb` needed), installs `/usr/bin/whaler`, desktop entry, AppStream metainfo, hicolor icons, and `copyright`; `packaging/deb/postinst`/`postrm` refresh desktop/icon/AppStream caches. The `libc6 (>= …)` dependency is derived from the binary’s actual GLIBC symbol versions with `objdump`.
+- **pacman:** `packaging/arch/PKGBUILD` (package name `me.whynbnb.whaler`) builds from a source archive of the working tree (tracked + untracked, ignored files excluded) via `makepkg --cleanbuild`; the script rewrites `pkgver`/`pkgrel` from `Cargo.toml`/`PKGREL`.
+- **Portable binary:** the deb/AppImage inherit the glibc requirement of the binary you package. On a rolling-release host (for example Arch with glibc 2.44) that raises the deb’s `libc6` floor and limits AppImage portability. Build the binary on an older baseline (for example Ubuntu 24.04, glibc 2.39) and pass `WHALER_BIN=/path/to/whaler` to `scripts/package-linux.sh` for broadly compatible deb/AppImage artifacts; the pacman package always builds natively from source.
+- **Windows/macOS:** templates are reserved under `packaging/windows/` (`whaler.rc`) and `packaging/macos/` (`Info.plist`); they are not built or validated yet.
 
 ### Pre-release checklist
 
@@ -333,6 +344,8 @@ Use a disposable set of containers/Pods or clean up after yourself. Run the debu
 - [ ] Version references updated (`Cargo.toml`, `APP_VERSION` is derived from `CARGO_PKG_VERSION`, docs)
 - [ ] No test containers, Pods, `~/.config/whaler` fixtures, or temporary logs left behind
 - [ ] `cargo build --release` succeeds and the binary launches on a clean config
+- [ ] `desktop-file-validate assets/linux/me.whynbnb.whaler.desktop` and `appstreamcli validate --no-net assets/linux/me.whynbnb.whaler.metainfo.xml` pass
+- [ ] `scripts/package-linux.sh` produces AppImage, `.deb`, and `.pkg.tar.zst` in `dist/`, and each package installs/launches with the `me.whynbnb.whaler` desktop entry and icon
 
 There is no CI workflow checked in yet. A minimal pipeline would run `cargo fmt --check`, `cargo check`, and `cargo test --lib` on Linux (plus optional build jobs on macOS/Windows). Live engine tests should stay opt-in and run on a self-hosted/privileged runner or manual release gate.
 

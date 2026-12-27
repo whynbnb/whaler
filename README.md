@@ -105,6 +105,18 @@ cargo build
 ./target/debug/whaler
 ```
 
+### Linux packages
+
+Release packages use the application ID `me.whynbnb.whaler` (launcher ID, Wayland `app_id`, AppStream ID, and package name) and install the `whaler` binary, a desktop entry, AppStream metadata, and `hicolor` icons for KDE Plasma, GNOME, XFCE, and other freedesktop desktops.
+
+| Format | Install / run |
+| --- | --- |
+| AppImage | `chmod +x me.whynbnb.whaler-0.1.0-x86_64.AppImage && ./me.whynbnb.whaler-0.1.0-x86_64.AppImage` |
+| Debian / Ubuntu (`.deb`) | `sudo apt install ./me.whynbnb.whaler_0.1.0-1_amd64.deb` |
+| Arch / EndeavourOS (pacman) | `sudo pacman -U me.whynbnb.whaler-0.1.0-1-x86_64.pkg.tar.zst` |
+
+Build all three formats locally into `dist/` with `scripts/package-linux.sh` (or pass `appimage`, `deb`, or `pacman` to build one). The script needs `cargo`, `ar`/`tar`, and `makepkg` for the pacman package; if `appimagetool` is missing it is downloaded to `~/.cache/whaler-packaging`. Windows and macOS packaging are reserved as templates under [`packaging/windows/`](packaging/windows/README.md) and [`packaging/macos/`](packaging/macos/README.md) and are not built yet.
+
 ### First launch
 1. Whaler starts with the **Local Docker** profile (or whichever connection was active last time).
 2. If the engine is reachable, the dashboard loads containers, images, volumes, networks, stats, and disk usage. If not, an offline card shows the engine error with retry and connection settings shortcuts.

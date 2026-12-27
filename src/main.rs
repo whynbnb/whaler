@@ -46,6 +46,8 @@ fn main() {
             KeyBinding::new("escape", CloseOverlay, Some("WhalerRoot")),
         ]);
 
+        cx.set_app_identity(whaler::APP_ID, whaler::APP_NAME);
+
         let bounds = Bounds::centered(None, size(px(1520.), px(960.)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
@@ -53,7 +55,7 @@ fn main() {
                 title: Some("Whaler".into()),
                 ..Default::default()
             }),
-            app_id: Some("whaler".into()),
+            app_id: Some(whaler::APP_ID.into()),
             icon: assets::window_icon(),
             window_min_size: Some(size(px(1320.), px(800.))),
             ..Default::default()

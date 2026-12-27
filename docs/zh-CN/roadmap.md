@@ -28,7 +28,7 @@
 | 界面主题 | 跟随系统 / 深色（深海夜色）/ 浅色（晨雾） |
 | 文档语言 | 英文、简体中文 |
 | 自动化测试 | 单元测试（26 个通过，1 个网络测试默认忽略）+ 可选的实机引擎冒烟测试 |
-| 分发方式 | 源码 + `cargo build`；提供 Linux 用户级桌面入口/图标安装脚本；暂无安装包或发行版包 |
+| 分发方式 | 源码 + `cargo build`；通过 `scripts/package-linux.sh` 生成 Linux AppImage、`.deb` 与 pacman 包；提供用户级 `scripts/install-linux.sh`；Windows/macOS 打包预留 |
 
 ## 2. 0.1.0 已交付
 
@@ -50,7 +50,9 @@
 - 独立弹出的设置界面：引擎连接、外观与语言、刷新间隔、启动模板与关于/配置路径。
 - 主题切换（跟随系统 / 深色“深海夜色” / 浅色“晨雾”），支持实时跟随系统外观并立即持久化。
 - 语言切换（跟随系统 / 简体中文 / English），覆盖界面标签、弹窗、Toast、引擎消息、巡检发现、更新雷达结果与内置模板名称，并会重新生成派生结果。
-- 插画风应用图标（内嵌品牌标志、X11 窗口图标、Linux hicolor 图标主题、Windows ICO、macOS ICNS、README 顶部插画）及用户级 `scripts/install-linux.sh`（安装二进制、桌面入口与图标主题）。
+- 应用标识 `me.whynbnb.whaler` 统一用于 Wayland/X11 `app_id`、桌面入口、AppStream 元数据、hicolor 图标主题、软件包、Windows AUMID 与 macOS bundle identifier。
+- 通过 `scripts/package-linux.sh` 生成 Linux 发布包（AppImage、`.deb`、pacman），并提供用户级 `scripts/install-linux.sh`；Windows/macOS 打包模板预留在 `packaging/`。
+- 插画风应用图标（内嵌品牌标志、X11 窗口图标、Linux hicolor 图标主题、Windows ICO、macOS ICNS、README 顶部插画）。
 - 中英双语完整文档与双语根 README。
 
 ## 3. 已知边界
@@ -61,7 +63,7 @@
 - **翻译由人工维护，仅支持中英两种语言。** 界面使用以源字符串为键的翻译表；没有复数规则、本地化日期/数字格式或其他语言。部分语境使用不同的中文源字符串来区分英文标签。
 - **切换语言会重新生成派生数据。** 会刷新快照、重新巡检并重新扫描更新雷达；已有活动日志与 Toast 保留记录时的语言；自定义配置/模板文本不会被翻译（内置模板名称/描述会翻译）。
 - **系统语言只在启动或选择时采样，不会持续监听。** 跟随系统会在启动与选择“跟随系统”时读取 `sys_locale`；运行期间修改操作系统 locale 需要重新选择跟随系统或重启。跟随系统的主题会实时响应窗口外观变化。
-- **桌面集成有限。** `scripts/install-linux.sh` 可安装当前用户级的 Linux 二进制、桌面入口与 `hicolor` 图标主题（应用图标同时提供 `assets/` 下的 PNG、ICO 与 ICNS）。仍不提供发行版软件包/安装器，也没有托盘图标、开机自启、系统通知或文件关联。窗口使用原生装饰，移动/平铺依赖窗口管理器。
+- **桌面集成仅覆盖 freedesktop 基础项。** AppImage、`.deb`、pacman 包以及 `scripts/install-linux.sh` 提供桌面入口（`me.whynbnb.whaler.desktop`）、AppStream 元数据与 hicolor 图标；仅在 KDE Plasma Wayland 实机验证，尚未验证 GNOME/XFCE 或 X11。仍没有托盘图标、开机自启、系统通知或文件关联。窗口使用原生装饰，移动/平铺依赖窗口管理器。
 - **没有 CLI 或无界面模式。** Whaler 仅提供 GUI。
 - **超长单行文本会被裁剪。** 自绘 `TextInput` 不会水平滚动；常规引用与命令足够显示，但数 KB 的单行值编辑时无法完整看到。
 
@@ -136,7 +138,7 @@
 - **安全：** 集成镜像漏洞扫描（如已安装 Trivy/Grype）、seccomp/AppArmor/用户命名空间检查、巡检历史与导出（JSON/Markdown）。
 - **事件/审计：** 事件触发动作（die/OOM/健康事件的通知）、带轮转的持久化活动日志、诊断包导出。
 - **网络/数据卷：** 将容器连接/断开网络、数据卷备份/恢复辅助、数据卷/网络与容器之间的使用关系链接。
-- **跨平台验证与打包：** 经过测试的 macOS/Windows 构建（包括系统主题/locale 跟随）、Linux Flatpak/AppImage 或发行版包、macOS `.app` 包、Windows 安装器。
+- **跨平台验证与打包：** 经过测试的 macOS/Windows 构建（包括系统主题/locale 跟随）、基于 `packaging/` 预留模板的 Windows 安装器/便携 ZIP 与 macOS `.app`/DMG、Flatpak 及其他发行版包。
 
 ### 更长期 / 探索性
 - **Engine API 后端选项：** 可选的 Docker/Podman API 直连模式，在不启动 CLI 子进程的情况下流式获取统计与事件，同时保留 CLI 兼容性。
